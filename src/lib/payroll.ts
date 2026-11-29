@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { isDeepStrictEqual } from "node:util";
 import { prisma } from "@/lib/prisma";
 import type { Prisma, Staff } from "@/generated/prisma/client";
-import { validDay, workMinutes, overtimeMinutes, roundUpToHalfHour } from "@/lib/finance-math";
+import { validDay, workMinutes, countedTimes, shiftWindowOf, autoOtHours, type CountedTimes } from "@/lib/finance-math";
 
 type DB = Prisma.TransactionClient;
 type PayConfig = Pick<Staff, "payType" | "baseSatang" | "otRateSatang">;
@@ -66,6 +66,12 @@ export interface PayrollCalculation {
   clockOut: string | null;
   breakMinutes: number;
   attendanceNotes: string;
+  /** Planned shift that day ("HH:mm"); absent on snapshots taken before 30 Nov 2026. */
+  shiftStart?: string | null;
+  shiftEnd?: string | null;
+  /** Clock times as counted against the shift (early arrival → shift start, 15-min
+   *  grace + 30-min blocks after the shift end). AUTO OT is computed from these. */
+  counted?: CountedTimes | null;
   otMode: string;
   otHours: number;
   otRateSatang: number;
@@ -277,13 +283,17 @@ export async function computeBranchDailyPayout(
     const minutes = att
       ? workMinutes(att.clockIn, att.clockOut, att.breakMinutes)
       : null;
+    const plan = shiftWindowOf(shifts.filter((a) => a.staffId === s.id));
+    const counted = att
+      ? countedTimes(dateStr, att.clockIn, att.clockOut, att.breakMinutes, plan)
+      : null;
     const otMode = payout?.otMode ?? "AUTO";
     const hours =
       otMode === "MANUAL"
         ? (payout?.otHours ?? 0)
-        : minutes == null
+        : counted == null
           ? 0
-          : roundUpToHalfHour(overtimeMinutes(minutes, s.normalWorkMinutes) / 60);
+          : autoOtHours(counted.countedMinutes, s.normalWorkMinutes);
     const calculatedCommissionSatang = details.reduce(
       (v, b) => v + b.commissionSatang,
       0,
@@ -299,6 +309,9 @@ export async function computeBranchDailyPayout(
       clockOut: att?.clockOut.toISOString() ?? null,
       breakMinutes: att?.breakMinutes ?? 0,
       attendanceNotes: att?.notes ?? "",
+      shiftStart: plan?.start ?? null,
+      shiftEnd: plan?.end ?? null,
+      counted,
       otMode,
       otHours: hours,
       otRateSatang: otRatePerHourSatang(s),
@@ -363,6 +376,14 @@ export async function computeBranchDailyPayout(
         `ลืมลงเวลาออก — สแกนเข้า ${openIn.at.toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" })} แต่ยังไม่สแกนออก กรุณากรอกเวลาออก`,
       );
     else if (!att && !paid) warnings.push("ยังไม่ยืนยันเวลาเข้า–ออกจริง");
+    if (att && !paid && otMode === "AUTO" && counted) {
+      if (!plan)
+        warnings.push("ไม่มีกะวันนี้ — OT คิดจากเวลาเข้า–ออกจริงทั้งหมด (ถ้ามีกะ ให้จัดกะย้อนหลังก่อน)");
+      else if (counted.basis === "ACTUAL")
+        warnings.push(`เวลาเข้า–ออกไม่ตรงกับกะ ${plan.start}–${plan.end} — OT คิดจากเวลาจริง กรุณาตรวจกะ`);
+      else if (counted.earlyMinutes >= 30)
+        warnings.push(`มาก่อนกะ ${counted.earlyMinutes} นาที — นับจาก ${plan.start} ตามกะ (ถ้าให้มาทำงานจริง ให้แก้กะก่อน)`);
+    }
     if (hours > 0 && live.otRateSatang === 0)
       warnings.push("ยังไม่มีเรต OT — ตั้งค่าก่อนยืนยันจ่าย");
     if (

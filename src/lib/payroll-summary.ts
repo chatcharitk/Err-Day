@@ -14,12 +14,14 @@ const baht = (satang: number) => {
 const hhmm = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(11, 16).replace(":", ".");
 const hoursLabel = (h: number) => `${Number.isInteger(h) ? h : h.toFixed(1)} ชม.`;
 
-/** "19.00 ถึง 21.00 น. (2 ชม.)": OT starts once normal hours (+ break) are done and runs to clock-out. */
+/** "19.00 ถึง 21.00 น. (2 ชม.)": OT starts once normal hours (+ break) are done and runs to
+ *  clock-out — both as counted against the shift (early arrival / 15-min grace not counted). */
 function otLabel(r: StaffPayoutRow): string {
   if (r.otHours <= 0) return "";
-  if (r.clockIn && r.clockOut) {
-    const start = new Date(r.clockIn).getTime() + (r.normalWorkMinutes + r.breakMinutes) * 60_000;
-    const end = new Date(r.clockOut).getTime();
+  const inAt = r.counted?.countedIn ?? r.clockIn, outAt = r.counted?.countedOut ?? r.clockOut;
+  if (r.otMode !== "MANUAL" && inAt && outAt) {
+    const start = new Date(inAt).getTime() + (r.normalWorkMinutes + r.breakMinutes) * 60_000;
+    const end = new Date(outAt).getTime();
     if (start < end) return `${hhmm(start)} ถึง ${hhmm(end)} น. (${hoursLabel(r.otHours)})`;
   }
   return hoursLabel(r.otHours);

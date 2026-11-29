@@ -3,7 +3,7 @@ import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { StaffPayoutRow } from "@/lib/payroll";
-import { workMinutes, overtimeMinutes, roundUpToHalfHour } from "@/lib/finance-math";
+import { workMinutes, countedTimes, autoOtHours, OT_GRACE_MINUTES, OT_BLOCK_MINUTES } from "@/lib/finance-math";
 import SettingsTab, {
   type StaffCfg,
   type ServiceCfg,
@@ -34,6 +34,23 @@ const localTime = (s: string | null) =>
   s
     ? new Date(new Date(s).getTime() + 7 * 3600000).toISOString().slice(11, 16)
     : "";
+const hoursText = (m: number) =>
+  `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ""}`;
+/** Why the counted times differ from the actual ones, e.g. "มาก่อนกะ 20 นาที (ไม่นับ)". */
+function countedNotes(c: NonNullable<StaffPayoutRow["counted"]>): string[] {
+  if (c.basis !== "SHIFT") return ["ไม่มีกะ / เวลาไม่ตรงกะ — นับตามเวลาจริง"];
+  const n: string[] = [];
+  if (c.earlyMinutes > 0) n.push(`มาก่อนกะ ${c.earlyMinutes} นาที (ไม่นับ)`);
+  if (c.lateMinutes > 0) n.push(`สาย ${c.lateMinutes} นาที`);
+  if (c.overMinutes > 0)
+    n.push(
+      c.overCountedMinutes
+        ? `ออกเกินกะ ${c.overMinutes} นาที → นับ ${c.overCountedMinutes} นาที`
+        : `ออกเกินกะ ${c.overMinutes} นาที (ไม่เกิน ${OT_GRACE_MINUTES} — นับตามกะ)`,
+    );
+  if (c.leftEarlyMinutes > 0) n.push(`ออกก่อนกะ ${c.leftEarlyMinutes} นาที`);
+  return n;
+}
 export default function PayrollView(props: Props) {
   const router = useRouter();
   const {
@@ -258,13 +275,20 @@ function DailyReview({
   } catch (e) {
     timeError = e instanceof Error ? e.message : "เวลาไม่ถูกต้อง";
   }
+  // Paid rows show their snapshot; pending rows recount live as the times are typed.
+  const plan = r.shiftStart && r.shiftEnd ? { start: r.shiftStart, end: r.shiftEnd } : null;
+  const counted = paid
+    ? (r.counted ?? null)
+    : start && end && minutes != null
+      ? countedTimes(date, start, end, 0, plan)
+      : null;
   const effectiveHours = paid
     ? r.otHours
     : mode === "MANUAL"
       ? Number(ot)
-      : minutes == null
+      : counted == null
         ? 0
-        : roundUpToHalfHour(overtimeMinutes(minutes, r.normalWorkMinutes) / 60);
+        : autoOtHours(counted.countedMinutes, r.normalWorkMinutes);
   const otPay = paid ? r.otSatang : Math.round(effectiveHours * r.otRateSatang);
   const commissionPay = paid
     ? r.commissionSatang
@@ -367,6 +391,10 @@ function DailyReview({
         กะตามแผน: {r.shifts.join(", ") || "ยังไม่จัดกะ"} · เกณฑ์ปกติ{" "}
         {r.normalWorkMinutes / 60} ชม./วัน
       </p>
+      <p className={css.muted}>
+        นับเวลาตามกะ: มาก่อนกะนับตั้งแต่เวลากะ · ออกเกินกะไม่เกิน {OT_GRACE_MINUTES} นาทีนับตามกะ ·
+        เกินกว่านั้นนับเพิ่มทีละ {OT_BLOCK_MINUTES} นาที (ผ่อน {OT_GRACE_MINUTES} นาทีทุกช่วง)
+      </p>
       <fieldset
         disabled={paid || busy}
         style={{ border: 0, padding: 0, margin: 0 }}
@@ -399,15 +427,18 @@ function DailyReview({
         </label>
       </fieldset>
       <p aria-live="polite">
-        ทำงานจริง{" "}
-        {minutes == null
-          ? "—"
-          : `${Math.floor(minutes / 60)} ชม. ${minutes % 60} นาที`}{" "}
-        · OT ตามเวลา{" "}
-        {minutes == null
-          ? "—"
-          : `${overtimeMinutes(minutes, r.normalWorkMinutes)} นาที`}
+        ทำงานจริง {minutes == null ? "—" : hoursText(minutes)}
+        {counted && (
+          <>
+            {" "}· นับ {localTime(counted.countedIn)}–{localTime(counted.countedOut)} ={" "}
+            {hoursText(counted.countedMinutes)}
+          </>
+        )}{" "}
+        · OT {mode === "MANUAL" && !paid ? "กำหนดเอง" : `${effectiveHours} ชม.`}
       </p>
+      {counted && countedNotes(counted).length > 0 && (
+        <p className={css.muted}>{countedNotes(counted).join(" · ")}</p>
+      )}
       {timeError && <p className={css.error}>{timeError}</p>}
       <h3>รายละเอียดงานและค่ามือ</h3>
       <div className={css.tableWrap}>
@@ -749,6 +780,9 @@ function ReportControls({
       <div className={css.toolbar}>
         <Link className={css.link} href={`${basePath}/report?${query}`}>
           ดูรายงาน / พิมพ์ / คัดลอกสรุปส่งพนักงาน
+        </Link>
+        <Link className={css.link} href={`${basePath}/attendance?${query}`}>
+          เวลาเข้า–ออกเทียบกะ
         </Link>
         <a
           className={css.link}

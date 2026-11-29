@@ -118,6 +118,106 @@ export function overtimeMinutes(
 export function roundUpToHalfHour(hours: number): number {
   return Math.ceil(hours * 2) / 2;
 }
+
+// ── Counting clock times against the planned shift (owner's rule, 30 Nov 2026) ──
+/** Leaving up to this many minutes after the shift ends counts as leaving on time. */
+export const OT_GRACE_MINUTES = 15;
+/** Staying longer adds time in blocks of this size, each with the same grace. */
+export const OT_BLOCK_MINUTES = 30;
+
+/** Minutes past the shift end that count, from minutes actually stayed:
+ *  ≤15 → 0 · 16–45 → 30 · 46–75 → 60 · 76–105 → 90 … */
+export function countedOverMinutes(overMinutes: number): number {
+  if (overMinutes <= OT_GRACE_MINUTES) return 0;
+  return Math.ceil((overMinutes - OT_GRACE_MINUTES) / OT_BLOCK_MINUTES) * OT_BLOCK_MINUTES;
+}
+
+export interface ShiftWindow {
+  /** "10:00" — earliest planned start that day. */
+  start: string;
+  /** "21:00" — latest planned end that day. */
+  end: string;
+}
+
+/** The day's planned window from its shift rows (earliest start → latest end), or null. */
+export function shiftWindowOf(shifts: { startTime: string; endTime: string }[]): ShiftWindow | null {
+  const ok = shifts.filter((s) => /^\d{2}:\d{2}$/.test(s.startTime) && /^\d{2}:\d{2}$/.test(s.endTime) && s.startTime < s.endTime);
+  if (!ok.length) return null;
+  return {
+    start: ok.reduce((m, s) => (s.startTime < m ? s.startTime : m), ok[0].startTime),
+    end: ok.reduce((m, s) => (s.endTime > m ? s.endTime : m), ok[0].endTime),
+  };
+}
+
+export interface CountedTimes {
+  /** Times payroll counts (ISO). Equal to the actual times when there is no usable shift. */
+  countedIn: string;
+  countedOut: string;
+  /** Counted minutes, after the break. */
+  countedMinutes: number;
+  /** "SHIFT" = counted against the shift; "ACTUAL" = no shift / times don't touch the shift. */
+  basis: "SHIFT" | "ACTUAL";
+  /** Came this many minutes before the shift start (not counted). */
+  earlyMinutes: number;
+  /** Came this many minutes after the shift start. */
+  lateMinutes: number;
+  /** Left this many minutes after the shift end (actual). */
+  overMinutes: number;
+  /** …of which this many count (countedOverMinutes). */
+  overCountedMinutes: number;
+  /** Left this many minutes before the shift end. */
+  leftEarlyMinutes: number;
+}
+
+/**
+ * Actual clock-in/out → the times payroll counts, measured against the planned shift:
+ *  - came before the shift → counted from the shift start;
+ *  - came late / left early → the actual time;
+ *  - left within 15 min after the shift end → counted to the shift end;
+ *  - stayed longer → shift end + countedOverMinutes (30-min blocks, 15-min grace each).
+ * No shift that day, or times that don't overlap the shift at all → the actual times.
+ * `ymd` is the Bangkok calendar day of the shift.
+ */
+export function countedTimes(
+  ymd: string,
+  clockIn: string | Date,
+  clockOut: string | Date,
+  breakMinutes: number,
+  shift: ShiftWindow | null,
+): CountedTimes {
+  const inMs = new Date(clockIn).getTime(), outMs = new Date(clockOut).getTime();
+  const actual = (): CountedTimes => ({
+    countedIn: new Date(inMs).toISOString(), countedOut: new Date(outMs).toISOString(),
+    countedMinutes: Math.max(0, Math.round((outMs - inMs) / 60000) - breakMinutes),
+    basis: "ACTUAL", earlyMinutes: 0, lateMinutes: 0, overMinutes: 0, overCountedMinutes: 0, leftEarlyMinutes: 0,
+  });
+  if (!shift) return actual();
+  const startMs = Date.parse(`${ymd}T${shift.start}:00+07:00`);
+  const endMs = Date.parse(`${ymd}T${shift.end}:00+07:00`);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return actual();
+  if (outMs <= startMs || inMs >= endMs) return actual(); // worked entirely outside the shift
+  const min = (ms: number) => Math.round(ms / 60000);
+  const over = Math.max(0, min(outMs - endMs));
+  const overCounted = countedOverMinutes(over);
+  const cIn = Math.max(inMs, startMs);
+  const cOut = outMs <= endMs ? outMs : endMs + overCounted * 60000;
+  return {
+    countedIn: new Date(cIn).toISOString(),
+    countedOut: new Date(cOut).toISOString(),
+    countedMinutes: Math.max(0, min(cOut - cIn) - breakMinutes),
+    basis: "SHIFT",
+    earlyMinutes: Math.max(0, min(startMs - inMs)),
+    lateMinutes: Math.max(0, min(inMs - startMs)),
+    overMinutes: over,
+    overCountedMinutes: overCounted,
+    leftEarlyMinutes: Math.max(0, min(endMs - outMs)),
+  };
+}
+
+/** AUTO OT hours from counted minutes: anything beyond the normal day, in 0.5-hr steps (rounded up). */
+export function autoOtHours(countedMinutes: number, normalMinutes: number): number {
+  return roundUpToHalfHour(overtimeMinutes(countedMinutes, normalMinutes) / 60);
+}
 export function csvText(rows: unknown[][]): string {
   return (
     "\uFEFF" +
