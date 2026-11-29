@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   UserPlus, RefreshCw, Settings, Check, Clock, Undo2, X, Loader2, CircleAlert,
@@ -18,7 +18,7 @@ const BG      = "#FDF8F3";
 const GREEN   = "#166534";
 const GREENBG = "#F0FDF4";
 
-interface StaffItem { id: string; name: string }
+interface StaffItem { id: string; name: string; shift?: string | null; onDuty?: boolean }
 interface CheerService { id: string; name: string; cheerSatang: number }
 interface BoardState {
   branchId: string; todayYmd: string; staff: StaffItem[]; bookings: DeskBooking[];
@@ -440,13 +440,15 @@ function WaitingCard({ b, staff, busy, onCheckin }: {
       <p className="text-[11px] font-semibold mb-1.5" style={{ color: MUTED }}>แตะชื่อช่างเมื่อลูกค้ามาถึง</p>
       <div className="flex flex-wrap gap-2">
         {staff.length === 0 && <span className="text-xs" style={{ color: MUTED }}>ยังไม่มีพนักงาน</span>}
-        {staff.map(s => (
-          <button key={s.id} disabled={busy} onClick={() => onCheckin(b, s)}
-            className="px-4 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform disabled:opacity-50"
-            style={{ background: PRIMARY, color: "white" }}>
-            {s.name}
-          </button>
-        ))}
+        <StaffChoices staff={staff} openIf={s => s.id === b.staffId}
+          moreClassName="px-3 py-2.5 rounded-xl text-sm font-semibold"
+          render={(s, other) => (
+            <button key={s.id} disabled={busy} onClick={() => onCheckin(b, s)}
+              className="px-4 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform disabled:opacity-50"
+              style={other ? { background: "white", color: PRIMARY, border: `1.5px solid ${PRIMARY}` } : { background: PRIMARY, color: "white" }}>
+              {s.name}
+            </button>
+          )} />
       </div>
     </div>
   );
@@ -625,16 +627,18 @@ function CheerModal({ b, staff, services, busy, onAdd, onRemove, onClose }: {
         <p className="text-xs font-semibold mt-4 mb-1.5" style={{ color: MUTED }}>2. แตะชื่อพนักงานที่เชียร์</p>
         <div className="flex flex-wrap gap-2">
           {staff.length === 0 && <span className="text-xs" style={{ color: MUTED }}>ยังไม่มีพนักงาน</span>}
-          {staff.map(s => (
-            <button key={s.id} disabled={busy || !serviceId}
-              onClick={() => { setPicked({ serviceId, staffId: s.id }); onAdd(serviceId, s.id); }}
-              className="px-4 py-3 rounded-xl text-base font-bold active:scale-95 transition-transform disabled:opacity-50"
-              style={s.id === activeStaffId
-                ? { background: PRIMARY, color: "white", border: `2px solid ${PRIMARY}` }
-                : { background: "white", color: PRIMARY, border: `2px solid ${PRIMARY}` }}>
-              {s.name}
-            </button>
-          ))}
+          <StaffChoices staff={staff} openIf={s => s.id === activeStaffId}
+            moreClassName="px-3 py-3 rounded-xl text-sm font-semibold"
+            render={s => (
+              <button key={s.id} disabled={busy || !serviceId}
+                onClick={() => { setPicked({ serviceId, staffId: s.id }); onAdd(serviceId, s.id); }}
+                className="px-4 py-3 rounded-xl text-base font-bold active:scale-95 transition-transform disabled:opacity-50"
+                style={s.id === activeStaffId
+                  ? { background: PRIMARY, color: "white", border: `2px solid ${PRIMARY}` }
+                  : { background: "white", color: PRIMARY, border: `2px solid ${PRIMARY}` }}>
+                {s.name}
+              </button>
+            )} />
         </div>
         <p className="text-[11px] mt-3" style={{ color: MUTED }}>
           เลือกทรีตเมนต์เดิมซ้ำ = เปลี่ยนคนเชียร์ · ค่าเชียร์จะเข้าค่าตอบแทนรายวันของพนักงาน
@@ -706,17 +710,51 @@ function WalkinModal({ staff, onClose, onDone, onError }: {
   );
 }
 
+/**
+ * Staff buttons with today's team first: people on today's shift (or already
+ * serving a customer) show straight away; everyone else at the branch folds
+ * under one "คนอื่น" button so the desk isn't cluttered with people who aren't
+ * in today. When nobody is scheduled today, everyone shows.
+ */
+function StaffChoices({ staff, render, moreClassName, openIf }: {
+  staff: StaffItem[];
+  render: (s: StaffItem, other: boolean) => ReactNode;
+  moreClassName: string;
+  /** Unfold automatically when one of the folded people matches (e.g. already picked). */
+  openIf?: (s: StaffItem) => boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const scheduled = staff.some(s => s.onDuty);
+  const main = scheduled ? staff.filter(s => s.onDuty) : staff;
+  const rest = scheduled ? staff.filter(s => !s.onDuty) : [];
+  const unfolded = open || (!!openIf && rest.some(openIf));
+  return (
+    <>
+      {main.map(s => render(s, false))}
+      {rest.length > 0 && (unfolded
+        ? rest.map(s => render(s, true))
+        : <button onClick={() => setOpen(true)} className={`${moreClassName} active:scale-95 transition-transform`}
+            style={{ background: "white", color: MUTED, border: `1.5px dashed ${BORDER}` }}>
+            + คนอื่น ({rest.length})
+          </button>)}
+    </>
+  );
+}
+
 /** Shared "who's serving?" grid — staff buttons + ยังไม่ระบุช่าง. */
 function StaffPickGrid({ staff, onPick }: { staff: StaffItem[]; onPick: (staffId: string) => void }) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-      {staff.map(s => (
-        <button key={s.id} onClick={() => onPick(s.id)}
-          className="py-5 rounded-2xl text-lg font-bold active:scale-95 transition-transform"
-          style={{ background: PRIMARY, color: "white" }}>
-          {s.name}
-        </button>
-      ))}
+      <StaffChoices staff={staff}
+        moreClassName="py-5 rounded-2xl text-base font-semibold"
+        render={(s, other) => (
+          <button key={s.id} onClick={() => onPick(s.id)}
+            className="py-4 rounded-2xl text-lg font-bold active:scale-95 transition-transform leading-tight"
+            style={other ? { background: "white", color: PRIMARY, border: `1.5px solid ${PRIMARY}` } : { background: PRIMARY, color: "white" }}>
+            {s.name}
+            {s.shift && <span className="block text-xs font-medium mt-0.5 opacity-80 tabular-nums">{s.shift}</span>}
+          </button>
+        )} />
       <button onClick={() => onPick("")}
         className="py-5 rounded-2xl text-base font-semibold active:scale-95 transition-transform"
         style={{ background: "white", color: TEXT, border: `1.5px solid ${BORDER}` }}>

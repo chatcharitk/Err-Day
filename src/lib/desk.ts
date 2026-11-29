@@ -112,10 +112,20 @@ export interface StaffLoad {
   done:      number;
 }
 
+export interface DeskStaff {
+  id:     string;
+  name:   string;
+  /** Today's shift(s) at this branch, e.g. "10:00–21:00"; null = not on today's schedule. */
+  shift:  string | null;
+  /** Working today: on the schedule, or already has a customer here today.
+   *  The desk offers these first and folds everyone else under "คนอื่น". */
+  onDuty: boolean;
+}
+
 export interface DeskBoardData {
   branchId: string;
   todayYmd: string;
-  staff:    { id: string; name: string }[];
+  staff:    DeskStaff[];
   /** Services that pay ค่าเชียร์ (Davines Spa, PJOLI…) — the board's cheer picker. */
   cheerServices: { id: string; name: string; cheerSatang: number }[];
   bookings: DeskBooking[];
@@ -185,11 +195,16 @@ export async function loadDeskBoard(branchId: string): Promise<DeskBoardData> {
   const { gte, lt } = dayRange(ymd);
   const todayUTC = new Date(); todayUTC.setUTCHours(0, 0, 0, 0);
 
-  const [staff, rows, cheerServices] = await Promise.all([
+  const [staffRows, shifts, rows, cheerServices] = await Promise.all([
     prisma.staff.findMany({
       where:   { branchId, isActive: true },
       orderBy: { name: "asc" },
       select:  { id: true, name: true },
+    }),
+    prisma.staffShift.findMany({
+      where:   { date: { gte, lt }, staff: { branchId, isActive: true } },
+      orderBy: { startTime: "asc" },
+      select:  { staffId: true, startTime: true, endTime: true },
     }),
     prisma.booking.findMany({
       where: {
@@ -232,6 +247,19 @@ export async function loadDeskBoard(branchId: string): Promise<DeskBoardData> {
     }),
   ]);
 
+  // Who's working here today — shifts first, plus anyone already given a customer.
+  const shiftText = new Map<string, string>();
+  for (const sh of shifts) {
+    const t = `${sh.startTime}–${sh.endTime}`;
+    shiftText.set(sh.staffId, shiftText.has(sh.staffId) ? `${shiftText.get(sh.staffId)}, ${t}` : t);
+  }
+  const withCustomer = new Set(rows.map(b => b.staffId).filter((id): id is string => !!id));
+  const firstStart = (id: string) => shifts.find(sh => sh.staffId === id)?.startTime ?? "99:99";
+  const staff: DeskStaff[] = staffRows
+    .map(s => ({ ...s, shift: shiftText.get(s.id) ?? null, onDuty: shiftText.has(s.id) || withCustomer.has(s.id) }))
+    // On duty first (earliest shift first), then everyone else by name.
+    .sort((a, b) => Number(b.onDuty) - Number(a.onDuty) || firstStart(a.id).localeCompare(firstStart(b.id)) || a.name.localeCompare(b.name, "th"));
+
   const held = await loadHeldMemberships(rows.map(b => b.customerId));
 
   const bookings: DeskBooking[] = rows.map(b => {
@@ -271,6 +299,8 @@ export async function loadDeskBoard(branchId: string): Promise<DeskBoardData> {
   return {
     branchId, todayYmd: ymd, staff,
     cheerServices: cheerServices.map(s => ({ id: s.id, name: s.nameTh || s.name, cheerSatang: s.cheerSatang })),
-    bookings, load: computeLoad(staff, bookings),
+    // Load cards: people working today (or with customers). When nobody is on
+    // today's schedule (shifts not planned), keep everyone.
+    bookings, load: computeLoad(staff.some(s => s.onDuty) ? staff.filter(s => s.onDuty) : staff, bookings),
   };
 }
