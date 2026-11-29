@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { defaultBranchId } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import {
@@ -62,8 +62,53 @@ export default function StaffManager({ staff, branches, monthLabel, currentMonth
 
   /* ── Edit form ── */
   const [editId, setEditId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", phone: "", branchId: "" });
+  const [editForm, setEditForm] = useState({ name: "", phone: "" });
   const [editLoading, setEditLoading] = useState(false);
+  const [editMsg, setEditMsg] = useState("");
+
+  /* ── People (one person can have a row per branch, linked by phone) ── */
+  const [branchFilter, setBranchFilter] = useState("all");
+  const [toggling, setToggling] = useState<string | null>(null);
+  const [toggleMsg, setToggleMsg] = useState("");
+  const people = useMemo(() => {
+    const byKey = new Map<string, StaffWithStats[]>();
+    for (const r of staff) {
+      const d = (r.phone ?? "").replace(/\D/g, "");
+      const key = d.length >= 9 ? d : r.id;
+      byKey.set(key, [...(byKey.get(key) ?? []), r]);
+    }
+    return [...byKey.entries()].map(([key, rows]) => ({
+      key, rows,
+      // The row the person is shown / edited through: one with a PIN first.
+      main: [...rows].sort((a, b) => Number(b.hasPasscode) - Number(a.hasPasscode))[0],
+      branchIds: new Set(rows.map(r => r.branchId)),
+    })).sort((a, b) => a.main.name.localeCompare(b.main.name, "th"));
+  }, [staff]);
+  type Person = (typeof people)[number];
+  const shownPeople = branchFilter === "all" ? people : people.filter(p => p.branchIds.has(branchFilter));
+  const dupNames = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const p of people) seen.set(p.main.name.trim(), (seen.get(p.main.name.trim()) ?? 0) + 1);
+    return new Set([...seen].filter(([, n]) => n > 1).map(([n]) => n));
+  }, [people]);
+
+  const toggleBranch = async (person: Person, branchId: string, active: boolean) => {
+    if (!active && !confirm(`เอา ${person.main.name} ออกจากสาขานี้? (กะงานเดิม/ประวัติยังอยู่)`)) return;
+    setToggling(`${person.key}:${branchId}`); setToggleMsg("");
+    const res = await fetch(`/api/admin/staff/${person.main.id}/branches`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ branchId, active }),
+    });
+    setToggling(null);
+    if (!res.ok) { const j = await res.json().catch(() => ({})); setToggleMsg(j.error ?? "บันทึกไม่สำเร็จ"); return; }
+    router.refresh();
+  };
+
+  const handleDeletePerson = async (ids: string[]) => {
+    for (const id of ids) await fetch(`/api/admin/staff/${id}`, { method: "DELETE" });
+    setDeleteId(null);
+    router.refresh();
+  };
 
   /* ── Commission editing ── */
   const [rates, setRates] = useState<Record<string, string>>(
@@ -117,7 +162,7 @@ export default function StaffManager({ staff, branches, monthLabel, currentMonth
       body: JSON.stringify(addForm),
     });
     setAddLoading(false);
-    if (!res.ok) { setAddError("เกิดข้อผิดพลาด"); return; }
+    if (!res.ok) { const j = await res.json().catch(() => ({})); setAddError(j.error ?? "เกิดข้อผิดพลาด"); return; }
     setShowAdd(false);
     setAddForm({ name: "", phone: "", branchId: branches[0]?.id ?? "" });
     router.refresh();
@@ -126,26 +171,21 @@ export default function StaffManager({ staff, branches, monthLabel, currentMonth
   /* --- Edit staff --- */
   const startEdit = (s: StaffWithStats) => {
     setEditId(s.id);
-    setEditForm({ name: s.name, phone: s.phone ?? "", branchId: s.branchId });
+    setEditForm({ name: s.name, phone: s.phone ?? "" });
+    setEditMsg("");
   };
   const cancelEdit = () => setEditId(null);
   const handleEdit = async () => {
     if (!editId) return;
     setEditLoading(true);
-    await fetch(`/api/admin/staff/${editId}`, {
+    const res = await fetch(`/api/admin/staff/${editId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(editForm),
     });
     setEditLoading(false);
+    if (!res.ok) { const j = await res.json().catch(() => ({})); setEditMsg(j.error ?? "บันทึกไม่สำเร็จ"); return; }
     setEditId(null);
-    router.refresh();
-  };
-
-  /* --- Delete staff --- */
-  const handleDelete = async (id: string) => {
-    await fetch(`/api/admin/staff/${id}`, { method: "DELETE" });
-    setDeleteId(null);
     router.refresh();
   };
 
@@ -163,12 +203,6 @@ export default function StaffManager({ staff, branches, monthLabel, currentMonth
     setTimeout(() => setSavedId(null), 1800);
     router.refresh();
   };
-
-  /* ── Group staff by branch for manage tab ── */
-  const byBranch = branches.reduce<Record<string, StaffWithStats[]>>((acc, b) => {
-    acc[b.id] = staff.filter((s) => s.branchId === b.id);
-    return acc;
-  }, {});
 
   const totalCommission = staff.reduce((s, st) => s + st.monthlyCommission, 0);
 
@@ -252,6 +286,9 @@ export default function StaffManager({ staff, branches, monthLabel, currentMonth
                   </select>
                 </div>
               </div>
+              <p className="text-xs mb-2" style={{ color: "#A08070" }}>
+                ถ้าเบอร์นี้มีอยู่แล้วในสาขาอื่น ระบบจะเพิ่มคนเดิมเข้าสาขานี้ (ใช้ PIN/เงินเดือนเดิม) — ไม่สร้างคนซ้ำ
+              </p>
               {addError && <p className="text-red-500 text-xs mb-2">{addError}</p>}
               <div className="flex gap-2">
                 <button
@@ -273,196 +310,184 @@ export default function StaffManager({ staff, branches, monthLabel, currentMonth
             </div>
           )}
 
-          {/* Staff by branch */}
-          {branches.map((b) => {
-            const branchStaff = byBranch[b.id] ?? [];
-            return (
-              <div key={b.id} className="mb-6">
-                <h2 className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: "#8B1D24" }}>
-                  {b.name}
-                </h2>
-                <div className="rounded-2xl bg-white overflow-hidden" style={{ border: "1.5px solid #E8D8CC" }}>
-                  {branchStaff.length === 0 ? (
-                    <p className="text-center py-6 text-sm" style={{ color: "#A08070" }}>ไม่มีพนักงานในสาขานี้</p>
-                  ) : (
-                    <div className="divide-y" style={{ borderColor: "#F5EFE9" }}>
-                      {branchStaff.map((s) => (
-                        <div key={s.id}>
-                          {editId === s.id ? (
-                            /* Inline edit row */
-                            <div className="px-5 py-4 flex items-center gap-3">
-                              <div
-                                className="w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm flex-shrink-0"
-                                style={{ backgroundColor: "#F0E4D8", color: "#6B5245" }}
-                              >
-                                {editForm.name[0] || "?"}
-                              </div>
-                              <input
-                                type="text"
-                                value={editForm.name}
-                                onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                                className="border rounded-lg px-2 py-1.5 text-sm outline-none w-32"
-                                style={{ borderColor: "#D6BCAE" }}
-                              />
-                              <input
-                                type="tel"
-                                placeholder="08X-XXX-XXXX"
-                                value={editForm.phone}
-                                onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
-                                className="border rounded-lg px-2 py-1.5 text-sm outline-none w-36"
-                                style={{ borderColor: "#D6BCAE" }}
-                              />
-                              <select
-                                value={editForm.branchId}
-                                onChange={(e) => setEditForm((f) => ({ ...f, branchId: e.target.value }))}
-                                className="border rounded-lg px-2 py-1.5 text-sm outline-none bg-white flex-1"
-                                style={{ borderColor: "#D6BCAE" }}
-                              >
-                                {branches.map((br) => <option key={br.id} value={br.id}>{br.name}</option>)}
-                              </select>
-                              <button
-                                onClick={handleEdit}
-                                disabled={editLoading}
-                                className="p-1.5 rounded-lg"
-                                style={{ backgroundColor: "#8B1D24", color: "white" }}
-                              >
-                                <Check className="w-4 h-4" />
-                              </button>
-                              <button onClick={cancelEdit} className="p-1.5 rounded-lg" style={{ color: "#A08070" }}>
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ) : deleteId === s.id ? (
-                            /* Delete confirm row */
-                            <div className="px-5 py-4 flex items-center gap-3" style={{ backgroundColor: "#FEF2F2" }}>
-                              <p className="text-sm flex-1" style={{ color: "#991B1B" }}>
-                                ลบ <strong>{s.name}</strong> ออกจากระบบ?
-                              </p>
-                              <button
-                                onClick={() => handleDelete(s.id)}
-                                className="px-3 py-1.5 rounded-lg text-sm text-white"
-                                style={{ backgroundColor: "#991B1B" }}
-                              >
-                                ยืนยันลบ
-                              </button>
-                              <button
-                                onClick={() => setDeleteId(null)}
-                                className="px-3 py-1.5 rounded-lg text-sm"
-                                style={{ color: "#6B5245" }}
-                              >
-                                ยกเลิก
-                              </button>
-                            </div>
-                          ) : pinStaffId === s.id ? (
-                            /* PIN entry row */
-                            <div className="px-5 py-4 flex items-center gap-3 flex-wrap" style={{ backgroundColor: "#FFF8F4" }}>
-                              <div className="flex-1 min-w-[150px]">
-                                <p className="text-xs font-medium mb-1" style={{ color: "#6B5245" }}>
-                                  ตั้ง PIN 4 หลักสำหรับ {s.name}
-                                </p>
-                                <input
-                                  type="tel"
-                                  inputMode="numeric"
-                                  maxLength={4}
-                                  autoFocus
-                                  value={pinInput}
-                                  onChange={e => { setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4)); setPinMsg(""); }}
-                                  placeholder="0000"
-                                  className="w-32 px-3 py-1.5 rounded-lg border text-sm tracking-[0.4em] font-bold text-center"
-                                  style={{ borderColor: "#E8D8CC", color: "#3B2A24" }}
-                                />
-                                {pinMsg && <p className="text-xs mt-1 text-red-600">{pinMsg}</p>}
-                              </div>
-                              <button
-                                onClick={() => submitPin(s.id)}
-                                disabled={pinBusy}
-                                className="px-3 py-1.5 rounded-lg text-sm text-white disabled:opacity-50"
-                                style={{ backgroundColor: "#8B1D24" }}
-                              >
-                                {pinBusy ? "..." : "บันทึก PIN"}
-                              </button>
-                              <button
-                                onClick={() => { setPinStaffId(null); setPinInput(""); setPinMsg(""); }}
-                                className="px-3 py-1.5 rounded-lg text-sm"
-                                style={{ color: "#6B5245" }}
-                              >
-                                ยกเลิก
-                              </button>
-                            </div>
-                          ) : (
-                            /* Normal row */
-                            <div className="px-5 py-4 flex items-center justify-between gap-4">
-                              <div className="flex items-center gap-3">
-                                <div
-                                  className="w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm flex-shrink-0"
-                                  style={{ backgroundColor: "#F0E4D8", color: "#6B5245" }}
-                                >
-                                  {s.name[0]}
-                                </div>
-                                <div>
-                                  <div className="flex items-center gap-1.5">
-                                    <p className="font-medium text-sm" style={{ color: "#3B2A24" }}>{s.name}</p>
-                                    {s.hasPasscode && (
-                                      <span title="พนักงานเข้าพอร์ทัลได้"
-                                        className="inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded-full"
-                                        style={{ background: "#F0FDF4", color: "#166534", border: "1px solid #BBF7D0" }}>
-                                        <KeyRound className="w-2.5 h-2.5" /> พอร์ทัล
-                                      </span>
-                                    )}
-                                    {s.hasPasscode && (
-                                      <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ background: "#F9F3EE", color: "#3B2A24" }}
-                                        title={s.pin ? "PIN สำหรับเข้าพอร์ทัลพนักงาน" : "ตั้งไว้ก่อนระบบเก็บ PIN — กดเปลี่ยน PIN เพื่อดู"}>
-                                        PIN {s.pin ?? "••••"}
-                                      </span>
-                                    )}
-                                  </div>
-                                  {s.phone && <p className="text-xs" style={{ color: "#A08070" }}>{s.phone}</p>}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={() => { setPinStaffId(s.id); setPinInput(""); setPinMsg(""); }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors"
-                                  style={{ borderColor: "#D6BCAE", color: "#6B5245" }}
-                                  title={s.hasPasscode ? "เปลี่ยน PIN" : "ตั้ง PIN เพื่อให้พนักงานเข้าพอร์ทัล"}
-                                >
-                                  <KeyRound className="w-3 h-3" /> {s.hasPasscode ? "เปลี่ยน PIN" : "ตั้ง PIN"}
-                                </button>
-                                {s.hasPasscode && (
-                                  <button
-                                    onClick={() => clearPin(s.id)}
-                                    className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs border transition-colors"
-                                    style={{ borderColor: "#FECACA", color: "#DC2626" }}
-                                    title="ปิดการเข้าใช้พอร์ทัล"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                )}
-                                <button
-                                  onClick={() => startEdit(s)}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors"
-                                  style={{ borderColor: "#D6BCAE", color: "#6B5245" }}
-                                >
-                                  <Pencil className="w-3 h-3" /> แก้ไข
-                                </button>
-                                <button
-                                  onClick={() => setDeleteId(s.id)}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors"
-                                  style={{ borderColor: "#FECACA", color: "#DC2626" }}
-                                >
-                                  <Trash2 className="w-3 h-3" /> ลบ
-                                </button>
-                              </div>
-                            </div>
-                          )}
+          {/* Branch filter */}
+          <div className="flex flex-wrap gap-2 mb-4">
+            {[{ id: "all", name: `ทั้งหมด (${people.length})` }, ...branches.map(b => ({
+              id: b.id, name: `${b.name.replace(/^err\.day\s*/, "")} (${people.filter(p => p.branchIds.has(b.id)).length})`,
+            }))].map(f => (
+              <button key={f.id} onClick={() => setBranchFilter(f.id)}
+                className="px-3 py-1.5 rounded-full text-xs font-medium"
+                style={branchFilter === f.id ? { background: "#8B1D24", color: "white" } : { background: "white", color: "#6B5245", border: "1px solid #E8D8CC" }}>
+                {f.name}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs mb-3" style={{ color: "#A08070" }}>
+            1 คน = 1 แถว · กดชื่อสาขาเพื่อเพิ่ม/เอาออก · แก้ชื่อ เบอร์ PIN เงินเดือน ครั้งเดียว ใช้ทุกสาขา (เชื่อมกันด้วยเบอร์โทร) · กะงานจัดแยกตามสาขาเหมือนเดิม
+          </p>
+          {toggleMsg && <p className="text-xs mb-3 text-red-600">{toggleMsg}</p>}
+
+          <div className="rounded-2xl bg-white overflow-hidden mb-6" style={{ border: "1.5px solid #E8D8CC" }}>
+            {shownPeople.length === 0 ? (
+              <p className="text-center py-6 text-sm" style={{ color: "#A08070" }}>ไม่มีพนักงาน</p>
+            ) : (
+              <div className="divide-y" style={{ borderColor: "#F5EFE9" }}>
+                {shownPeople.map((person) => {
+                  const s = person.main;
+                  const linkable = person.key !== s.id;
+                  return (
+                  <div key={person.key}>
+                    {editId === s.id ? (
+                      /* Inline edit row */
+                      <div className="px-5 py-4 flex items-center gap-3 flex-wrap">
+                        <input
+                          type="text"
+                          value={editForm.name}
+                          onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+                          className="border rounded-lg px-2 py-1.5 text-sm outline-none w-40"
+                          style={{ borderColor: "#D6BCAE" }}
+                        />
+                        <input
+                          type="tel"
+                          placeholder="08X-XXX-XXXX"
+                          value={editForm.phone}
+                          onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
+                          className="border rounded-lg px-2 py-1.5 text-sm outline-none w-40"
+                          style={{ borderColor: "#D6BCAE" }}
+                        />
+                        <span className="text-xs flex-1" style={{ color: "#A08070" }}>
+                          {person.rows.length > 1 ? `อัปเดตทั้ง ${person.rows.length} สาขา` : "ใส่เบอร์เดียวกับชื่อในสาขาอื่น = รวมเป็นคนเดียวกัน"}
+                        </span>
+                        {editMsg && <span className="text-xs text-red-600 w-full">{editMsg}</span>}
+                        <button onClick={handleEdit} disabled={editLoading} className="p-1.5 rounded-lg" style={{ backgroundColor: "#8B1D24", color: "white" }}>
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button onClick={cancelEdit} className="p-1.5 rounded-lg" style={{ color: "#A08070" }}>
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : deleteId === s.id ? (
+                      <div className="px-5 py-4 flex items-center gap-3" style={{ backgroundColor: "#FEF2F2" }}>
+                        <p className="text-sm flex-1" style={{ color: "#991B1B" }}>
+                          ลบ <strong>{s.name}</strong> ออกจาก{person.rows.length > 1 ? `ทุกสาขา (${person.rows.length})` : "ระบบ"}? ประวัติเดิมยังอยู่
+                        </p>
+                        <button onClick={() => handleDeletePerson(person.rows.map(r => r.id))}
+                          className="px-3 py-1.5 rounded-lg text-sm text-white" style={{ backgroundColor: "#991B1B" }}>
+                          ยืนยันลบ
+                        </button>
+                        <button onClick={() => setDeleteId(null)} className="px-3 py-1.5 rounded-lg text-sm" style={{ color: "#6B5245" }}>
+                          ยกเลิก
+                        </button>
+                      </div>
+                    ) : pinStaffId === s.id ? (
+                      <div className="px-5 py-4 flex items-center gap-3 flex-wrap" style={{ backgroundColor: "#FFF8F4" }}>
+                        <div className="flex-1 min-w-[150px]">
+                          <p className="text-xs font-medium mb-1" style={{ color: "#6B5245" }}>
+                            ตั้ง PIN 4 หลักสำหรับ {s.name}{person.rows.length > 1 ? " (ใช้ได้ทุกสาขา)" : ""}
+                          </p>
+                          <input
+                            type="tel" inputMode="numeric" maxLength={4} autoFocus
+                            value={pinInput}
+                            onChange={e => { setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4)); setPinMsg(""); }}
+                            placeholder="0000"
+                            className="w-32 px-3 py-1.5 rounded-lg border text-sm tracking-[0.4em] font-bold text-center"
+                            style={{ borderColor: "#E8D8CC", color: "#3B2A24" }}
+                          />
+                          {pinMsg && <p className="text-xs mt-1 text-red-600">{pinMsg}</p>}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        <button onClick={() => submitPin(s.id)} disabled={pinBusy}
+                          className="px-3 py-1.5 rounded-lg text-sm text-white disabled:opacity-50" style={{ backgroundColor: "#8B1D24" }}>
+                          {pinBusy ? "..." : "บันทึก PIN"}
+                        </button>
+                        <button onClick={() => { setPinStaffId(null); setPinInput(""); setPinMsg(""); }}
+                          className="px-3 py-1.5 rounded-lg text-sm" style={{ color: "#6B5245" }}>
+                          ยกเลิก
+                        </button>
+                      </div>
+                    ) : (
+                      /* Normal row — one person */
+                      <div className="px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
+                        <div className="flex items-center gap-3 min-w-[220px]">
+                          <div className="w-9 h-9 rounded-full flex items-center justify-center font-semibold text-sm flex-shrink-0"
+                            style={{ backgroundColor: "#F0E4D8", color: "#6B5245" }}>
+                            {s.name[0]}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-medium text-sm" style={{ color: "#3B2A24" }}>{s.name}</p>
+                              {s.hasPasscode && (
+                                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ background: "#F0FDF4", color: "#166534", border: "1px solid #BBF7D0" }}
+                                  title={s.pin ? "PIN สำหรับเข้าพอร์ทัลพนักงาน" : "ตั้งไว้ก่อนระบบเก็บ PIN — กดเปลี่ยน PIN เพื่อดู"}>
+                                  <KeyRound className="w-2.5 h-2.5 inline -mt-0.5" /> PIN {s.pin ?? "••••"}
+                                </span>
+                              )}
+                              {dupNames.has(s.name.trim()) && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: "#FEF3C7", color: "#92400E" }}
+                                  title="มีชื่อนี้มากกว่า 1 คน — ถ้าเป็นคนเดียวกัน ให้ใส่เบอร์เดียวกัน">
+                                  ชื่อซ้ำ
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs" style={{ color: s.phone ? "#A08070" : "#B45309" }}>
+                              {s.phone ?? "ยังไม่มีเบอร์ — ใส่เบอร์ก่อนจึงเพิ่มสาขาอื่นได้"}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Branch chips */}
+                        <div className="flex flex-wrap gap-1.5 flex-1">
+                          {branches.map(b => {
+                            const on = person.branchIds.has(b.id);
+                            const busyHere = toggling === `${person.key}:${b.id}`;
+                            const disabled = !!toggling || (!linkable && !on);
+                            return (
+                              <button key={b.id} disabled={disabled}
+                                onClick={() => toggleBranch(person, b.id, !on)}
+                                title={on ? `เอาออกจาก${b.name}` : linkable ? `เพิ่มเข้า${b.name}` : "ใส่เบอร์ก่อน"}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium disabled:opacity-40"
+                                style={on
+                                  ? { background: "#8B1D24", color: "white" }
+                                  : { background: "white", color: "#A08070", border: "1px dashed #D6BCAE" }}>
+                                {busyHere ? "…" : on ? <Check className="w-3 h-3" /> : <span>+</span>}
+                                {b.name.replace(/^err\.day\s*สาขา/, "")}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button onClick={() => { setPinStaffId(s.id); setPinInput(""); setPinMsg(""); }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors"
+                            style={{ borderColor: "#D6BCAE", color: "#6B5245" }}
+                            title={s.hasPasscode ? "เปลี่ยน PIN" : "ตั้ง PIN เพื่อให้พนักงานเข้าพอร์ทัล"}>
+                            <KeyRound className="w-3 h-3" /> {s.hasPasscode ? "เปลี่ยน PIN" : "ตั้ง PIN"}
+                          </button>
+                          {s.hasPasscode && (
+                            <button onClick={() => clearPin(s.id)}
+                              className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs border transition-colors"
+                              style={{ borderColor: "#FECACA", color: "#DC2626" }} title="ปิดการเข้าใช้พอร์ทัล">
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                          <button onClick={() => startEdit(s)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors"
+                            style={{ borderColor: "#D6BCAE", color: "#6B5245" }}>
+                            <Pencil className="w-3 h-3" /> แก้ไข
+                          </button>
+                          <button onClick={() => setDeleteId(s.id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition-colors"
+                            style={{ borderColor: "#FECACA", color: "#DC2626" }}>
+                            <Trash2 className="w-3 h-3" /> ลบ
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            )}
+          </div>
         </div>
       )}
 

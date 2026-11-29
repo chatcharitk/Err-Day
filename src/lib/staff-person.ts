@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 
 /**
  * One employee can own several Staff rows — one per branch they work at (วัน,
@@ -65,4 +66,51 @@ export function maskPhone(phone: string | null | undefined): string {
   const d = phoneDigits(phone);
   if (d.length < 4) return "";
   return `•••-•••-${d.slice(-4)}`;
+}
+
+// ── One person, many branch rows: keep the shared fields in step ────────────
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+/**
+ * Fields that belong to the PERSON, not the branch row: editing them on any
+ * row updates every row of that person. Shifts, bookings, attendance and daily
+ * payouts stay per branch row.
+ */
+export const PERSON_FIELDS = [
+  "name", "phone", "avatarUrl", "commissionRate", "passcodeHash", "passcodeEnc",
+  "payType", "baseSatang", "payCadence", "otRateSatang", "normalWorkMinutes",
+] as const;
+
+/** Every row id (active or not) of the person that owns `staffId`. */
+export async function personRowIds(staffId: string, db: Db = prisma): Promise<string[]> {
+  const me = await db.staff.findUnique({ where: { id: staffId }, select: { id: true, phone: true } });
+  if (!me) return [];
+  const key = personKeyOf(me);
+  if (key === me.id) return [me.id];
+  const rows = await db.staff.findMany({ where: { phone: { not: null } }, select: { id: true, phone: true } });
+  return rows.filter(r => personKeyOf(r) === key).map(r => r.id);
+}
+
+/**
+ * The row whose shared fields are the person's truth: the active row with a
+ * base pay set and the most bookings (ties → most shifts).
+ */
+export async function mainRowOf(ids: string[], db: Db = prisma) {
+  const rows = await db.staff.findMany({
+    where: { id: { in: ids } },
+    include: { _count: { select: { bookings: true, shifts: true } } },
+  });
+  rows.sort((a, b) =>
+    Number(b.isActive) - Number(a.isActive)
+    || Number(b.baseSatang > 0) - Number(a.baseSatang > 0)
+    || Number(!!b.passcodeHash) - Number(!!a.passcodeHash)
+    || b._count.bookings - a._count.bookings
+    || b._count.shifts - a._count.shifts);
+  return rows[0] ?? null;
+}
+
+/** Shared-field values of a row, ready to copy onto another row. */
+export function personFieldsOf(row: Record<(typeof PERSON_FIELDS)[number], unknown>) {
+  return Object.fromEntries(PERSON_FIELDS.map(f => [f, row[f]])) as Prisma.StaffUncheckedUpdateInput;
 }

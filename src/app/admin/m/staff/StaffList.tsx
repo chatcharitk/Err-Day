@@ -22,9 +22,11 @@ interface Props {
   branches:       Branch[];
   activeBranchId: string;
   staff:          Staff[];
+  /** People at other branches who aren't at this one — tap to add. */
+  others:         { id: string; name: string }[];
 }
 
-export default function StaffList({ branches, activeBranchId, staff: initial }: Props) {
+export default function StaffList({ branches, activeBranchId, staff: initial, others }: Props) {
   const router = useRouter();
   const [staff, setStaff] = useState(initial);
   // Re-sync when the server sends a new list (branch switch / refresh / add).
@@ -60,8 +62,21 @@ export default function StaffList({ branches, activeBranchId, staff: initial }: 
     } finally { setBusy(false); }
   };
 
+  const addExisting = async (id: string) => {
+    setBusy(true); setErr("");
+    try {
+      const res = await fetch(`/api/admin/staff/${id}/branches`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchId: activeBranchId, active: true }),
+      });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); setErr(d.error ?? "เพิ่มไม่สำเร็จ"); return; }
+      setShowAddForm(false);
+      router.refresh();
+    } finally { setBusy(false); }
+  };
+
   const deleteStaff = async (id: string, name: string) => {
-    if (!confirm(`ลบช่าง ${name}?`)) return;
+    if (!confirm(`เอา ${name} ออกจาก${activeBranch?.name ?? "สาขานี้"}? (ถ้าทำสาขาอื่นด้วย ที่สาขาอื่นยังอยู่)`)) return;
     setBusy(true);
     try {
       await fetch(`/api/admin/staff/${id}`, { method: "DELETE" });
@@ -106,6 +121,21 @@ export default function StaffList({ branches, activeBranchId, staff: initial }: 
               <p className="text-sm font-semibold" style={{ color: PRIMARY }}>เพิ่มช่าง</p>
               <button onClick={() => { setShowAddForm(false); setErr(""); }} style={{ color: MUTED }}><X size={14} /></button>
             </div>
+            {others.length > 0 && (
+              <div>
+                <p className="text-[11px] mb-1.5" style={{ color: MUTED }}>ช่างจากสาขาอื่น — แตะเพื่อเพิ่มเข้าสาขานี้ (ใช้ PIN/เงินเดือนเดิม)</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {others.map(o => (
+                    <button key={o.id} onClick={() => addExisting(o.id)} disabled={busy}
+                      className="px-3 py-1.5 rounded-full text-xs font-medium disabled:opacity-50"
+                      style={{ background: "white", color: TEXT, border: `1px solid ${BORDER}` }}>
+                      + {o.name}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] mt-2.5 mb-0.5" style={{ color: MUTED }}>หรือเพิ่มคนใหม่</p>
+              </div>
+            )}
             <input
               type="text" placeholder="ชื่อช่าง *"
               value={newName} onChange={e => setNewName(e.target.value)}
@@ -113,7 +143,7 @@ export default function StaffList({ branches, activeBranchId, staff: initial }: 
               style={{ borderColor: BORDER, background: "white" }}
             />
             <input
-              type="tel" placeholder="เบอร์โทร (ไม่บังคับ)"
+              type="tel" placeholder="เบอร์โทร (ใส่ไว้ เพื่อใช้ข้ามสาขาได้)"
               value={newPhone} onChange={e => setNewPhone(e.target.value)}
               className="w-full border rounded-lg px-3 py-2 text-sm outline-none"
               style={{ borderColor: BORDER, background: "white" }}

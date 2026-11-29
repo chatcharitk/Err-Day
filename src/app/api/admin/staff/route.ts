@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { mainRowOf, personFieldsOf, phoneDigits } from "@/lib/staff-person";
 
 /** GET /api/admin/staff?branchId=... — list active staff for a branch */
 export async function GET(request: Request) {
@@ -27,13 +29,37 @@ export async function POST(request: Request) {
     if (!name?.trim() || !branchId) {
       return NextResponse.json({ error: "Name and branch are required" }, { status: 400 });
     }
+    // Same phone as someone already on the team = the same person working one
+    // more branch: copy their name, PIN and pay instead of starting blank.
+    const digits = phoneDigits(phone);
+    const existing = digits.length >= 9
+      ? (await prisma.staff.findMany({ where: { phone: { not: null } }, select: { id: true, phone: true, branchId: true, isActive: true } }))
+          .filter(r => phoneDigits(r.phone) === digits)
+      : [];
+    if (existing.some(r => r.isActive && r.branchId === branchId)) {
+      return NextResponse.json({ error: "คนนี้มีชื่ออยู่ในสาขานี้แล้ว" }, { status: 409 });
+    }
+    const main = existing.length ? await mainRowOf(existing.map(r => r.id)) : null;
+    // Back at a branch they used to work at → bring that row (and its history) back.
+    const oldHere = main ? existing.find(r => !r.isActive && r.branchId === branchId) : undefined;
+    if (main && oldHere) {
+      const staff = await prisma.staff.update({
+        where: { id: oldHere.id },
+        data: { ...personFieldsOf(main), isActive: true },
+        include: { branch: true },
+      });
+      revalidateTag("staff", "max");
+      return NextResponse.json(staff, { status: 201 });
+    }
     const staff = await prisma.staff.create({
-      data: {
-        name: name.trim(),
-        phone: phone?.trim() || null,
-        branchId,
-        commissionRate: commissionRate ?? 0,
-      },
+      data: main
+        ? { ...(personFieldsOf(main) as Prisma.StaffUncheckedCreateInput), branchId, isActive: true }
+        : {
+            name: name.trim(),
+            phone: phone?.trim() || null,
+            branchId,
+            commissionRate: commissionRate ?? 0,
+          },
       include: { branch: true },
     });
     // Bust the cached per-branch staff lists (calendar/booking pickers) so the

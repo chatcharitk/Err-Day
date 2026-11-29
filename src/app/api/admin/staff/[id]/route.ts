@@ -4,6 +4,10 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { numberIn } from "@/lib/finance-math";
 import { jsonSnapshot } from "@/lib/finance-audit";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { personRowIds, mainRowOf, personFieldsOf } from "@/lib/staff-person";
+
+class UserError extends Error {}
 
 export async function PATCH(
   request: Request,
@@ -30,34 +34,62 @@ export async function PATCH(
       return NextResponse.json({ error: "invalid payCadence" }, { status: 400 });
     }
 
+    // Name, phone, commission and pay belong to the PERSON: apply them to every
+    // branch row that shares this phone (see PERSON_FIELDS). Branch / active
+    // stay on this row only.
+    const shared: Prisma.StaffUpdateManyMutationInput = {
+      ...(name !== undefined ? { name: name.trim() } : {}),
+      ...(phone !== undefined ? { phone: phone?.trim() || null } : {}),
+      ...(commissionRate !== undefined ? { commissionRate: Number(commissionRate) } : {}),
+      ...(normalWorkMinutes !== undefined ? { normalWorkMinutes } : {}),
+      // ── Payroll config ──
+      ...(payType !== undefined ? { payType } : {}),
+      ...(baseSatang !== undefined ? { baseSatang: Math.max(0, Math.round(Number(baseSatang))) } : {}),
+      ...(payCadence !== undefined ? { payCadence } : {}),
+      ...(otRateSatang !== undefined
+        ? { otRateSatang: otRateSatang === null || otRateSatang === "" ? null : Math.max(0, Math.round(Number(otRateSatang))) }
+        : {}),
+    };
+    const own: Prisma.StaffUncheckedUpdateInput = {
+      ...(branchId !== undefined ? { branchId } : {}),
+      ...(isActive !== undefined ? { isActive } : {}),
+    };
+
     const staff = await prisma.$transaction(async tx => {
-    const before = await tx.staff.findUniqueOrThrow({ where: { id } });
-    const updated = await tx.staff.update({
-      where: { id },
-      data: {
-        ...(name !== undefined ? { name: name.trim() } : {}),
-        ...(phone !== undefined ? { phone: phone?.trim() || null } : {}),
-        ...(branchId !== undefined ? { branchId } : {}),
-        ...(commissionRate !== undefined ? { commissionRate: Number(commissionRate) } : {}),
-        ...(isActive !== undefined ? { isActive } : {}),
-        ...(normalWorkMinutes !== undefined ? { normalWorkMinutes } : {}),
-        // ── Payroll config ──
-        ...(payType !== undefined ? { payType } : {}),
-        ...(baseSatang !== undefined ? { baseSatang: Math.max(0, Math.round(Number(baseSatang))) } : {}),
-        ...(payCadence !== undefined ? { payCadence } : {}),
-        ...(otRateSatang !== undefined
-          ? { otRateSatang: otRateSatang === null || otRateSatang === "" ? null : Math.max(0, Math.round(Number(otRateSatang))) }
-          : {}),
-      },
-      include: { branch: true },
-    });
-    if (financeEdit) await tx.financeAudit.create({ data: { entity: "STAFF_PAY", recordId: id, action: "UPDATE", actor: _gate.username, before: jsonSnapshot({ payType: before.payType, baseSatang: before.baseSatang, otRateSatang: before.otRateSatang, normalWorkMinutes: before.normalWorkMinutes }), after: jsonSnapshot({ payType: updated.payType, baseSatang: updated.baseSatang, otRateSatang: updated.otRateSatang, normalWorkMinutes: updated.normalWorkMinutes }) } });
+    // Rows of this person BEFORE a phone edit (a new phone may also link this
+    // person to rows that already carry that number — intended).
+    const ids = await personRowIds(id, tx);
+    if (phone !== undefined && !phone?.trim() && ids.length > 1) {
+      throw new UserError("คนนี้ทำหลายสาขา ต้องมีเบอร์โทร (ใช้เชื่อมทุกสาขาเข้าด้วยกัน)");
+    }
+    const before = await tx.staff.findMany({ where: { id: { in: ids } } });
+    if (Object.keys(shared).length) await tx.staff.updateMany({ where: { id: { in: ids } }, data: shared });
+    // A new phone that matches rows already carrying it joins them into one
+    // person — line up their shared fields with the person's main row.
+    if (phone !== undefined) {
+      const joined = await personRowIds(id, tx);
+      if (joined.length > ids.length) {
+        const main = await mainRowOf(joined, tx);
+        if (main) await tx.staff.updateMany({ where: { id: { in: joined } }, data: personFieldsOf(main) as Prisma.StaffUpdateManyMutationInput });
+      }
+    }
+    const updated = await tx.staff.update({ where: { id }, data: own, include: { branch: true } });
+    if (financeEdit) {
+      const after = await tx.staff.findMany({ where: { id: { in: ids } } });
+      const pay = (r: { payType: string; baseSatang: number; otRateSatang: number | null; normalWorkMinutes: number }) =>
+        jsonSnapshot({ payType: r.payType, baseSatang: r.baseSatang, otRateSatang: r.otRateSatang, normalWorkMinutes: r.normalWorkMinutes });
+      for (const b of before) {
+        const a = after.find(x => x.id === b.id)!;
+        await tx.financeAudit.create({ data: { entity: "STAFF_PAY", recordId: b.id, action: "UPDATE", actor: _gate.username, before: pay(b), after: pay(a) } });
+      }
+    }
     return updated;
     });
     // Bust the cached per-branch staff lists so edits/branch moves show at once.
     revalidateTag("staff", "max");
     return NextResponse.json(staff);
   } catch (error) {
+    if (error instanceof UserError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error(error);
     return NextResponse.json({ error: "Failed to update staff" }, { status: 500 });
   }

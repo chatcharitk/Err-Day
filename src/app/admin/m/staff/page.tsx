@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getCachedBranches } from "@/lib/branches-cache";
 import { defaultBranchId } from "@/lib/utils";
 import StaffList from "./StaffList";
+import { personKeyOf } from "@/lib/staff-person";
 
 export const revalidate = 30;
 
@@ -39,5 +40,21 @@ export default async function MobileStaffPage({
     todayShifts: s.shifts.map(sh => ({ id: sh.id, startTime: sh.startTime, endTime: sh.endTime })),
   }));
 
-  return <StaffList branches={branches} activeBranchId={activeBranchId} staff={data} />;
+  // People who work at another branch but not here yet (one entry per person) —
+  // the add form offers them as one-tap "add to this branch".
+  const here = new Set(staff.map(s => personKeyOf(s)));
+  const elsewhere = activeBranchId ? await prisma.staff.findMany({
+    where:   { isActive: true, branchId: { not: activeBranchId }, phone: { not: null } },
+    orderBy: { name: "asc" },
+    select:  { id: true, name: true, phone: true },
+  }) : [];
+  const seen = new Set<string>();
+  const others = elsewhere.filter(s => {
+    const k = personKeyOf(s);
+    if (k === s.id || here.has(k) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).map(s => ({ id: s.id, name: s.name }));
+
+  return <StaffList branches={branches} activeBranchId={activeBranchId} staff={data} others={others} />;
 }
