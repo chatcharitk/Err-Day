@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTakenSlots } from "@/lib/capacity";
 import { onlineStartTimes } from "@/lib/slots";
+import { branchHoursOn } from "@/lib/branch-hours";
 
 /**
  * GET /api/availability?branchId=...&date=YYYY-MM-DD&duration=60[&staffId=...]
@@ -11,10 +12,9 @@ import { onlineStartTimes } from "@/lib/slots";
  * If no shifts are defined for the branch on this date, every active staff member is
  * treated as available (legacy fallback so the system works pre-shift-config).
  *
- * Open hours are read from the Branch record:
- *   Mon–Sat → branch.openTime  (default "08:00")
- *   Sunday  → "10:00" override (except branch-bangna, open 07:00–21:00 every day)
- *   Close   → branch.closeTime (default "21:00")
+ * Open hours: Branch.openTime / closeTime (defaults 08:00–21:00) with the
+ * per-branch day-of-week exceptions in lib/branch-hours.ts (สุขุมวิท Sunday
+ * 10:00, เซ็นทรัลเวิลด์ Sat–Sun close 18:00).
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -27,18 +27,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Missing params" }, { status: 400 });
   }
 
-  // Detect Sunday from the date string (parse as local date to avoid UTC offset issues)
-  const [yr, mo, dy] = date.split("-").map(Number);
-  const isSunday = new Date(yr, mo - 1, dy).getDay() === 0;
-
   // Fetch branch open/close hours
   const branch = await prisma.branch.findUnique({
     where:  { id: branchId },
     select: { openTime: true, closeTime: true },
   });
-
-  const openTime  = isSunday && branchId !== "branch-bangna" ? "10:00" : (branch?.openTime  ?? "08:00");
-  const closeTime = branch?.closeTime ?? "21:00";
+  const { open: openTime, close: closeTime } = branchHoursOn({ id: branchId, ...branch }, date);
 
   // Bookable start times (last one 45 min before closing — see lib/slots.ts).
   // `slots` is returned so every customer page shows exactly this list.

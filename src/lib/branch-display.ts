@@ -14,12 +14,13 @@ export function bookingBranchLabel(name: string): string {
 
 /**
  * Short branch codes for compact notations (BI summary, customer cards):
- *   branch-sukhumvit → "S1",  branch-bangna → "S2".
+ *   branch-sukhumvit → "S1",  branch-bangna → "S2",  branch-centralworld → "S3".
  * Returns null for an unknown / unmapped / missing branch.
  */
 const BRANCH_CODES: Record<string, string> = {
   "branch-sukhumvit": "S1",
   "branch-bangna":    "S2",
+  "branch-centralworld": "S3",
 };
 
 export function branchCode(branchId: string | null | undefined): string | null {

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { resolveServicePrice } from "@/lib/promotions";
 import { customerLabel } from "@/lib/customer-name";
+import { branchHoursOn } from "@/lib/branch-hours";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -170,10 +171,7 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
   // which is open 07:00–21:00 every day including Sunday)
   const timeSlots = useMemo(() => {
     if (!branch) return [];
-    const [y, m, d] = date.split("-").map(Number);
-    const isSunday  = new Date(y, m - 1, d).getDay() === 0;
-    const open  = isSunday && branch.id !== "branch-bangna" ? "10:00" : (branch.openTime  ?? "08:00");
-    const close = branch.closeTime ?? "21:00";
+    const { open, close } = branchHoursOn(branch, date);
     return generateTimeSlots(open, close);
   }, [branch, date]);
 

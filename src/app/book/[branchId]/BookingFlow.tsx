@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Clock, AlertCircle, Star, Ban, LogOut, Sp
          ChevronDown, ChevronUp, Droplets, Wind, Hand, Layers, Flower2, Plus } from "lucide-react";
 import { useLiff } from "@/hooks/useLiff";
 import { onlineStartTimes } from "@/lib/slots";
+import { branchHours } from "@/lib/branch-hours";
 import TimeSlotPicker from "@/components/TimeSlotPicker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -333,10 +334,12 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
   // the same list the server checks (lib/slots.ts).
   const timeSlots = useMemo(() => {
     if (isHairColor) return HAIR_COLOR_SLOTS;
-    const isSunday   = selectedDate ? selectedDate.getDay() === 0 : false;
-    const openTime   = isSunday && branch.id !== "branch-bangna" ? "10:00" : (branch.openTime  ?? "08:00");
-    const closeTime  = branch.closeTime ?? "21:00";
-    return onlineStartTimes(openTime, closeTime);
+    // Per-branch day-of-week hours (lib/branch-hours.ts), same as the server.
+    const { open, close } = branchHours(
+      { id: branch.id, openTime: branch.openTime, closeTime: branch.closeTime },
+      selectedDate ? selectedDate.getDay() : 1,
+    );
+    return onlineStartTimes(open, close);
   }, [isHairColor, selectedDate, branch.id, branch.openTime, branch.closeTime]);
 
   // Fetch availability when date, staff, or service changes

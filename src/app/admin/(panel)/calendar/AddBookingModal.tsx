@@ -1,6 +1,7 @@
 "use client";
 
 import DiscountAmountInput from "@/components/DiscountAmountInput";
+import { branchHoursOn } from "@/lib/branch-hours";
 import { useState, useEffect, useMemo } from "react";
 import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch";
 import {
@@ -87,11 +88,12 @@ export default function AddBookingModal({
   }, [branchServices]);
 
   const timeSlots = useMemo(() => {
-    const [y, mo, d] = date.split("-").map(Number);
-    const isSunday = new Date(y, mo - 1, d).getDay() === 0;
-    const openMins = isSunday && branchId !== "branch-bangna" ? 10 * 60 : 8 * 60;
+    // Staff may book from 08:00 (the branch's own day exceptions apply).
+    const { open, close } = branchHoursOn({ id: branchId }, date);
+    const toMins = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+    const openMins = toMins(open), closeMins = toMins(close);
     const slots: string[] = [];
-    for (let t = openMins; t <= 21 * 60 - 30; t += 15) {
+    for (let t = openMins; t <= closeMins - 30; t += 15) {
       slots.push(`${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
     }
     return slots;

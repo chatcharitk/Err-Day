@@ -7,6 +7,7 @@ import { onlineStartTimes } from "@/lib/slots";
 import { bangkokTodayKey, bangkokYmdOf, serviceMemberRate } from "@/lib/member-pricing";
 import { MEMBERSHIP_PRICE_SATANG, MEMBERSHIP_VALIDITY_DAYS } from "@/lib/membership";
 import { PACKAGE_SPECS, findActivePackages } from "@/lib/packages";
+import { branchHoursOn, branchHoursTextTh } from "@/lib/branch-hours";
 import { PROMOTIONS } from "@/lib/promotions";
 import { BOOKING_TERMS_TH, ENTITLEMENT_TERMS_TH } from "@/lib/terms";
 import { customerCoupons } from "@/lib/coupons";
@@ -111,7 +112,7 @@ Hard rules:
 - Stylists: check_availability lists staff_on_shift for that branch and day. You may say whether a stylist the customer names is working that day (call them "ช่าง<ชื่อ>"), but a booking with a specific stylist always needs the shop: reply "แอดมินขอเช็คคิวช่างให้ก่อนนะคะ แล้วจะแจ้งยืนยันอีกครั้งค่ะ" and flag it in note.
 - Say a booking/cancellation is done ("ลงคิวให้เรียบร้อยแล้ว", "ยกเลิกให้แล้ว") ONLY when prepare_booking / prepare_cancellation succeeded in this reply. Anything still waiting for the shop (a stylist request, a special request, something you could not check) is "แอดมินขอเช็คให้ก่อนนะคะ / จะแจ้งยืนยันอีกครั้ง" — never claim it is confirmed.
 - Privacy: never mention internal team matters, staff schedules or hours (beyond whether a named stylist is in that day), other customers, or anyone's personal data.
-- If the branch is unclear and it matters, ask which branch (สุขุมวิท or บางนา).
+- If the branch is unclear and it matters, ask which branch (the branches are listed in the shop facts).
 - Complaints, refunds, anything sensitive or unclear: reply politely and briefly, and flag it in note for the owner.
 - Photos from the customer are attached when available — look at them (e.g. a hairstyle they want, their hair length for pricing, a payment slip, a screenshot of a booking) and answer accordingly; describe what you saw in note. Never claim a payment was received from a slip — say แอดมินจะตรวจสอบให้ and flag it in note. Stickers or photos you cannot see: reply naturally, or leave bubbles empty if no reply is needed.
 - note is private to the owner (Thai, one or two short lines): what you checked (e.g. "เช็คคิวบางนา 24 ต.ค. แล้ว ว่าง 10:00, 13:30"), what is uncertain, or "-" when nothing to flag.`;
@@ -134,8 +135,7 @@ export async function shopFacts(today: string): Promise<string> {
   const lines: string[] = ["# Shop facts"];
   lines.push("## Branches");
   for (const b of branches) {
-    const sunday = b.id === "branch-bangna" ? `${b.openTime ?? "08:00"}` : "10:00";
-    lines.push(`- ${b.name} (id: ${b.id}) — ${b.address}; โทร ${b.phone}; เปิด ${b.openTime ?? "08:00"}–${b.closeTime ?? "21:00"} (วันอาทิตย์เปิด ${sunday}); รับนัดคิวสุดท้ายก่อนปิด 30 นาที${b.mapUrl ? `; แผนที่ ${b.mapUrl}` : ""}${b.bookingEnabled ? "" : "; ปิดรับจองออนไลน์ชั่วคราว"}`);
+    lines.push(`- ${b.name} (id: ${b.id}) — ${b.address}${b.phone ? `; โทร ${b.phone}` : ""}; เปิด ${branchHoursTextTh(b)}; รับนัดคิวสุดท้ายก่อนปิด 30 นาที${b.mapUrl ? `; แผนที่ ${b.mapUrl}` : ""}${b.bookingEnabled ? "" : "; ปิดรับจองออนไลน์ชั่วคราว"}`);
   }
   lines.push("- สาขาบางนาอยู่ตรงข้าม Mega Bangna");
   lines.push("- ร้านปิด 31 ธ.ค.–1 ม.ค. และ 13–15 เม.ย.");
@@ -246,9 +246,7 @@ const TIGHT_SLACK = 10;
 export async function availableStartTimes(branchId: string, date: string, duration: number) {
   const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { name: true, openTime: true, closeTime: true } });
   if (!branch) return { error: "unknown branch" };
-  const isSunday = new Date(date + "T12:00:00Z").getUTCDay() === 0;
-  const open = isSunday && branchId !== "branch-bangna" ? "10:00" : (branch.openTime ?? "08:00");
-  const close = branch.closeTime ?? "21:00";
+  const { open, close } = branchHoursOn({ id: branchId, ...branch }, date);
   const slots = onlineStartTimes(open, close);
   const taken = new Set(await getTakenSlots(branchId, date, duration, null, undefined, open, close));
   const free = slots.filter(t => !taken.has(t));
@@ -278,7 +276,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
   input_schema: {
     type: "object",
     properties: {
-      branch_id: { type: "string", description: "Branch id from the shop facts, e.g. branch-bangna or branch-sukhumvit" },
+      branch_id: { type: "string", description: "Branch id from the shop facts, e.g. branch-bangna, branch-sukhumvit or branch-centralworld" },
       date: { type: "string", description: "YYYY-MM-DD (Bangkok calendar day)" },
       duration_minutes: { type: "integer", description: "Service length; 60 if unknown" },
     },
@@ -338,14 +336,14 @@ export async function checkLateArrival(customerId: string | null, bookingId: str
   if (!customerId) return { ok: false, error: "chat is not linked to a customer — cannot look up the appointment" };
   const b = await prisma.booking.findFirst({
     where: { id: bookingId, customerId, status: { in: ["PENDING", "CONFIRMED"] } },
-    select: { id: true, branchId: true, date: true, startTime: true, endTime: true, staffId: true, branch: { select: { name: true, closeTime: true } } },
+    select: { id: true, branchId: true, date: true, startTime: true, endTime: true, staffId: true, branch: { select: { name: true, openTime: true, closeTime: true } } },
   });
   if (!b) return { ok: false, error: "booking not found among this customer's upcoming appointments" };
   const minutes = Math.max(1, Math.min(180, Math.round(late)));
   const date = bangkokYmdOf(b.date);
   const start = addMinutes(b.startTime, minutes);
   const end = addMinutes(b.endTime, minutes);
-  const close = b.branch.closeTime ?? "21:00";
+  const close = branchHoursOn({ id: b.branchId, ...b.branch }, date).close;
   const appointment = { date, time: `${b.startTime}–${b.endTime}`, branch: b.branch.name };
   // Only other customers matter here (running past closing or a shift end is
   // the shop's call, reported separately). Staff = those on shift at the
