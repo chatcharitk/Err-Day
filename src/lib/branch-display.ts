@@ -27,3 +27,11 @@ export function branchCode(branchId: string | null | undefined): string | null {
   if (!branchId) return null;
   return BRANCH_CODES[branchId] ?? null;
 }
+
+/**
+ * Branch name without the brand prefix, for tight admin UI (tabs, chips):
+ * "err.day สาขาเซ็นทรัลเวิลด์" → "เซ็นทรัลเวิลด์".
+ */
+export function branchShortName(name: string): string {
+  return name.replace(/^err\.day\s*/i, "").replace(/^สาขา\s*/, "").trim() || name;
+}

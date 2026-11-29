@@ -10,6 +10,7 @@ import {
 import BrandLogo from "@/components/BrandLogo";
 import NotificationBell from "@/components/NotificationBell";
 import StaffRoster, { type RosterStaff } from "./StaffRoster";
+import { branchShortName } from "@/lib/branch-display";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -311,21 +312,24 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
           </div>
         </div>
 
-        {/* Branch buttons — one tap to switch */}
+        {/* Branch buttons — one tap to switch. Up to 3 branches share one row
+            (equal widths, short names) so none hides off-screen. */}
         {branches.length > 1 && (
-          <div className="px-4 pb-3 flex gap-2 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+          <div className={`px-4 pb-3 gap-2 ${branches.length <= 3 ? "grid" : "flex overflow-x-auto"}`}
+            style={{ scrollbarWidth: "none", ...(branches.length <= 3 ? { gridTemplateColumns: `repeat(${branches.length}, minmax(0, 1fr))` } : {}) }}>
             {branches.map((b) => (
               <button
                 key={b.id}
                 onClick={() => switchBranch(b.id)}
-                className="flex-shrink-0 px-4 py-2 rounded-xl text-sm font-medium transition-all"
+                title={b.name}
+                className={`${branches.length <= 3 ? "min-w-0 px-1.5" : "flex-shrink-0 px-4"} py-2 rounded-xl text-sm font-medium transition-all truncate`}
                 style={{
                   background:  b.id === activeBranchId ? PRIMARY : "#FFF8F4",
                   color:       b.id === activeBranchId ? "white"  : TEXT,
                   border:      `1px solid ${b.id === activeBranchId ? PRIMARY : BORDER}`,
                 }}
               >
-                {b.name}
+                {branchShortName(b.name)}
               </button>
             ))}
           </div>
