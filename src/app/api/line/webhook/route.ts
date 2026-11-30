@@ -28,6 +28,7 @@ import { findCardByKeyword } from "@/lib/flex/tarot-cards";
 import { buildTarotFlex, buildReviewFlex } from "@/lib/flex/tarot";
 import { notifyNewMessage, recordLineInbound, saveInboundImage } from "@/lib/inbox";
 import { draftReply } from "@/lib/inbox-ai";
+import { branchIdForGroup } from "@/lib/line-groups";
 
 interface LineEvent {
   type:        string;
@@ -67,8 +68,26 @@ export async function POST(request: Request) {
 }
 
 
+// Groups the OA is in that no branch uses yet (LINE has no "list my groups" API).
+const loggedUnknownGroups = new Set<string>();
+
+/**
+ * Log the id of a group with no LINE_GROUP_* set, on ANY event from it (join,
+ * text, sticker…), so a new branch's group can be wired up from the logs.
+ * Once per group per instance, silent in the chat. Check the id with LINE's
+ * group-summary API before using it.
+ */
+function logUnknownGroup(event: LineEvent): void {
+  const groupId = event.source?.groupId;
+  if (!groupId || !/^C[0-9a-f]{32}$/.test(groupId)) return;
+  if (loggedUnknownGroups.has(groupId) || loggedUnknownGroups.size >= 50 || branchIdForGroup(groupId)) return;
+  loggedUnknownGroups.add(groupId);
+  console.log(`[webhook] unconfigured group: ${groupId} (${event.type})`);
+}
+
 async function processEvent(event: LineEvent): Promise<void> {
   const userId = event.source?.userId;
+  logUnknownGroup(event);
 
   // Profile capture and reply processing run in parallel, but both are awaited.
   // Previously captureProfile was fire-and-forget, allowing work and errors to
