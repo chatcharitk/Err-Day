@@ -51,6 +51,29 @@ function countedNotes(c: NonNullable<StaffPayoutRow["counted"]>): string[] {
   if (c.leftEarlyMinutes > 0) n.push(`ออกก่อนกะ ${c.leftEarlyMinutes} นาที`);
   return n;
 }
+type DayState = "paid" | "pending" | "off";
+const DAY_STATE_LABEL: Record<DayState, string> = {
+  paid: "จ่ายแล้ว",
+  pending: "รอตรวจ",
+  off: "ไม่ได้เข้าสาขานี้",
+};
+/**
+ * Card colour in the staff list. "off" = not paid and nothing at this branch that
+ * day: no shift, clock-in, live booking or amount. Staff who work across branches
+ * are listed at each one, so someone at another branch is "off" here. A planned
+ * shift with no clock-in stays "pending", because it still needs checking.
+ */
+function dayState(r: StaffPayoutRow): DayState {
+  if (r.status === "PAID") return "paid";
+  const active =
+    r.shifts.length > 0 ||
+    !!r.clockIn ||
+    r.bookings.some((b) => b.status !== "CANCELLED" && b.status !== "NO_SHOW") ||
+    [r.otHours, r.commissionSatang, r.bookingTipSatang, r.tipSatang, r.travelSatang, r.adjustmentSatang].some(
+      (n) => n !== 0,
+    );
+  return active ? "pending" : "off";
+}
 export default function PayrollView(props: Props) {
   const router = useRouter();
   const {
@@ -135,20 +158,34 @@ export default function PayrollView(props: Props) {
       {tab === "daily" && (
         <div className={css.layout}>
           <aside className={css.people} aria-label="เลือกพนักงาน">
-            {rows.map((r) => (
-              <button
-                key={r.staffId}
-                aria-pressed={selected?.staffId === r.staffId}
-                onClick={() => setStaffId(r.staffId)}
-              >
-                <span>{r.name}</span>
-                <span>
-                  {r.completedCount} งาน ·{" "}
-                  {r.status === "PAID" ? "จ่ายแล้ว" : "รอตรวจ"}
-                </span>
-                <span>{money(r.totalSatang)}</span>
-              </button>
-            ))}
+            {rows.length > 0 && (
+              <p className={css.peopleLegend}>
+                {(["paid", "pending", "off"] as const).map((state) => (
+                  <span key={state} data-state={state}>
+                    {DAY_STATE_LABEL[state]}{" "}
+                    {rows.filter((r) => dayState(r) === state).length}
+                  </span>
+                ))}
+              </p>
+            )}
+            {rows.map((r) => {
+              const state = dayState(r);
+              return (
+                <button
+                  key={r.staffId}
+                  data-state={state}
+                  aria-pressed={selected?.staffId === r.staffId}
+                  onClick={() => setStaffId(r.staffId)}
+                >
+                  <span>{r.name}</span>
+                  <span>
+                    {state !== "off" && `${r.completedCount} งาน · `}
+                    <b>{DAY_STATE_LABEL[state]}</b>
+                  </span>
+                  <span>{money(r.totalSatang)}</span>
+                </button>
+              );
+            })}
           </aside>
           {selected ? (
             <DailyReview

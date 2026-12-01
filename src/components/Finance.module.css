@@ -105,6 +105,62 @@
 .people span {
   display: block;
 }
+/* Payroll day list: green = paid, amber = to review, grey = not at this branch that day.
+   The selected card keeps its status colour and gets a ring instead of a solid fill. */
+.people [data-state="paid"] {
+  --state: #2f8f5b;
+  --state-bg: #e6f5ec;
+  --state-border: #9dd0b0;
+  --state-text: #1a4d33;
+}
+.people [data-state="pending"] {
+  --state: #d9920f;
+  --state-bg: #fff1cc;
+  --state-border: #ebc66b;
+  --state-text: #664108;
+}
+.people [data-state="off"] {
+  --state: #aaa49d;
+  --state-bg: #f0efed;
+  --state-border: #dbd7d2;
+  --state-text: #66615b;
+}
+.people button[data-state] {
+  background: var(--state-bg);
+  border-color: var(--state-border);
+  border-left: 6px solid var(--state);
+  color: var(--state-text);
+}
+.people button[data-state][aria-pressed="true"] {
+  background: var(--state-bg);
+  border-color: var(--state-border);
+  border-left-color: var(--state);
+  color: var(--state-text);
+  box-shadow: 0 0 0 3px #8b1d24;
+}
+.people button[data-state][aria-pressed="true"] > span:first-child {
+  font-weight: 700;
+}
+.people .peopleLegend {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.peopleLegend [data-state] {
+  color: var(--state-text);
+}
+.peopleLegend [data-state]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--state);
+}
 .panel {
   border: 1px solid #e8d8cc;
   background: white;
