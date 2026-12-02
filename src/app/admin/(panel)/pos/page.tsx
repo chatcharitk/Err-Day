@@ -27,12 +27,13 @@ export default async function PosPage({
     serviceId: string;
     serviceName: string;
     totalPrice: number;
+    couponCode: string | null;
   } | null = null;
 
   if (bookingId) {
     const b = await prisma.booking.findUnique({
       where: { id: bookingId },
-      include: { customer: true, service: true },
+      include: { customer: true, service: true, couponCampaign: { select: { code: true } } },
     });
     if (b) {
       prefillBooking = {
@@ -42,6 +43,7 @@ export default async function PosPage({
         serviceId: b.serviceId,
         serviceName: b.service.nameTh || b.service.name,
         totalPrice: b.totalPrice,
+        couponCode: b.couponCampaign?.code ?? null,
       };
     }
   }

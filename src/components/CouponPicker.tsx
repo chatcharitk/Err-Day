@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ticket, X, Loader2 } from "lucide-react";
 import { couponUntilLabel, couponValueLabel, quoteCoupon, type CouponLine } from "@/lib/coupon-rules";
 
@@ -12,7 +12,7 @@ export interface PosCoupon {
   campaign: {
     id: string; code: string; name: string; terms?: string | null;
     discountType: string; discountValue: number; maxDiscountSatang: number | null;
-    minSpendSatang: number; categories: string[]; validUntil: string;
+    minSpendSatang: number; categories: string[]; serviceIds?: string[]; validUntil: string;
   };
 }
 
@@ -31,13 +31,16 @@ export function couponDiscount(coupon: PosCoupon | null, lines: CouponLine[]) {
 /**
  * POS coupon box: lists the selected customer's usable coupons, lets the
  * cashier apply one, or type a code the customer gives at the counter.
+ * `autoCode`: the booking was made with this code — apply it once on load.
  */
-export default function CouponPicker({ phone, lines, value, onChange }: {
+export default function CouponPicker({ phone, lines, value, onChange, autoCode }: {
   phone: string;
   lines: CouponLine[];
   value: PosCoupon | null;
   onChange: (c: PosCoupon | null) => void;
+  autoCode?: string | null;
 }) {
+  const autoDone = useRef(false);
   const [coupons, setCoupons] = useState<PosCoupon[]>([]);
   const [loading, setLoading] = useState(false);
   const [code, setCode] = useState("");
@@ -53,20 +56,33 @@ export default function CouponPicker({ phone, lines, value, onChange }: {
       setLoading(true);
       fetch(`/api/admin/coupons/customer?phone=${encodeURIComponent(cleanPhone)}`)
         .then(r => r.ok ? r.json() : { coupons: [] })
-        .then(d => { if (alive) setCoupons(d.coupons ?? []); })
+        .then(d => {
+          if (!alive) return;
+          const list: PosCoupon[] = d.coupons ?? [];
+          setCoupons(list);
+          // Booked with a code: put that coupon on the bill straight away.
+          if (autoCode && !autoDone.current) {
+            autoDone.current = true;
+            const held = list.find(c => c.campaign.code === autoCode);
+            if (held && (held.status === "usable" || (held.status === "used" && held.appUse))) onChange(held);
+            else if (!held) void applyCode(autoCode);
+          }
+        })
         .catch(() => { if (alive) setCoupons([]); })
         .finally(() => { if (alive) setLoading(false); });
     }, 0);
     return () => { alive = false; window.clearTimeout(t); };
+  // Reload only when the customer changes; autoCode is applied once per mount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleanPhone]);
 
-  async function applyCode() {
-    if (!code.trim()) return;
+  async function applyCode(typed = code) {
+    if (!typed.trim()) return;
     setErr(""); setLoading(true);
     try {
       const res = await fetch("/api/admin/coupons/customer", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: cleanPhone, code }),
+        body: JSON.stringify({ phone: cleanPhone, code: typed }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setErr(d.error ?? "ใช้โค้ดไม่สำเร็จ"); return; }

@@ -9,6 +9,8 @@ import { issueReceiptForBooking, receiptUrl, type ReceiptLineInput } from "@/lib
 import { couponStatus } from "@/lib/coupons";
 import { quoteCoupon, couponValueLabel, APP_USE_WINDOW_MS } from "@/lib/coupon-rules";
 import { VOUCHER_SKUS } from "@/lib/voucher-skus";
+import { campaignDayCounts } from "@/lib/coupon-booking";
+import { bangkokTodayKey } from "@/lib/member-pricing";
 
 /**
  * Issue the receipt for a completed sale.
@@ -60,8 +62,11 @@ interface SaleItem {
  * and claim one use. Returns null when the cart has no coupon. The claim is a
  * compare-and-set on usesUsed, so two tills can't spend the last use twice.
  */
-async function claimCoupon(items: SaleItem[], customer: { id?: string; phone?: string }):
-  Promise<{ couponId: string; discount: number; appRedemptionId?: string } | { error: string } | null> {
+async function claimCoupon(
+  items: SaleItem[],
+  customer: { id?: string; phone?: string },
+  ctx: { branchId: string; booking: { date: Date; couponCampaignId: string | null } | null },
+): Promise<{ couponId: string; campaignId: string; discount: number; appRedemptionId?: string } | { error: string } | null> {
   const line = items.find(i => typeof i.couponId === "string" && i.couponId);
   if (!line) return null;
   const coupon = await prisma.coupon.findUnique({
@@ -80,6 +85,17 @@ async function claimCoupon(items: SaleItem[], customer: { id?: string; phone?: s
     : null;
   if (status !== "usable" && !appUse) {
     return { error: status === "used" ? "คูปองนี้ใช้ไปแล้ว" : status === "expired" ? "คูปองหมดอายุแล้ว" : status === "upcoming" ? "คูปองยังไม่เริ่มใช้" : "คูปองนี้ใช้ไม่ได้" };
+  }
+  const camp = coupon.campaign;
+  if (camp.branchIds.length > 0 && !camp.branchIds.includes(ctx.branchId)) {
+    return { error: `คูปอง ${camp.name} ใช้ที่สาขานี้ไม่ได้` };
+  }
+  // Daily limit: a booking made with the code already holds its slot; anything
+  // else (walk-in, a booking made without the code) needs one free on that day.
+  if (camp.dailyLimit != null && ctx.booking?.couponCampaignId !== camp.id) {
+    const day = ctx.booking ? ctx.booking.date.toISOString().slice(0, 10) : bangkokTodayKey();
+    const taken = (await campaignDayCounts(prisma, camp.id, day, day))[day] ?? 0;
+    if (taken >= camp.dailyLimit) return { error: `สิทธิ์ ${camp.code} ของวันนี้ครบ ${camp.dailyLimit} คนแล้ว` };
   }
 
   const others = items.filter(i => i !== line);
@@ -113,7 +129,7 @@ async function claimCoupon(items: SaleItem[], customer: { id?: string; phone?: s
   line.price = -discountSatang;
   line.qty = 1;
   line.name = `คูปอง ${coupon.campaign.name} (${couponValueLabel(coupon.campaign)})`;
-  return { couponId: coupon.id, discount: discountSatang, appRedemptionId: appUse?.id };
+  return { couponId: coupon.id, campaignId: camp.id, discount: discountSatang, appRedemptionId: appUse?.id };
 }
 
 /** Units on a line, tolerating older clients that omit `qty` entirely. */
@@ -157,7 +173,7 @@ export async function POST(request: Request) {
   if (gate instanceof Response) return gate;
   const admin = gate;
   // A coupon use claimed below; handed back if the sale then fails.
-  let claimedCoupon: { couponId: string; discount: number; appRedemptionId?: string } | null = null;
+  let claimedCoupon: { couponId: string; campaignId: string; discount: number; appRedemptionId?: string } | null = null;
   const recordCoupon = async (bookingId: string) => {
     if (!claimedCoupon) return;
     if (claimedCoupon.appRedemptionId) {
@@ -171,6 +187,8 @@ export async function POST(request: Request) {
         data: { couponId: claimedCoupon.couponId, bookingId, discountSatang: claimedCoupon.discount, adminId: admin.id },
       });
     }
+    // The sale holds the campaign's slot for its day (daily-limited campaigns count these).
+    await prisma.booking.update({ where: { id: bookingId }, data: { couponCampaignId: claimedCoupon.campaignId } });
     claimedCoupon = null;
   };
   const releaseCoupon = async () => {
@@ -208,11 +226,14 @@ export async function POST(request: Request) {
     }
 
     // Coupon first: it rewrites its own line, which the totals below read.
-    let couponOwnerId: string | undefined;
-    if (fromBookingId) {
-      couponOwnerId = (await prisma.booking.findUnique({ where: { id: fromBookingId }, select: { customerId: true } }))?.customerId;
-    }
-    const couponClaim = await claimCoupon(items, { id: couponOwnerId, phone: customerPhone?.trim() || undefined });
+    const fromBooking = fromBookingId
+      ? await prisma.booking.findUnique({ where: { id: fromBookingId }, select: { customerId: true, date: true, couponCampaignId: true } })
+      : null;
+    const couponClaim = await claimCoupon(
+      items,
+      { id: fromBooking?.customerId, phone: customerPhone?.trim() || undefined },
+      { branchId, booking: fromBooking },
+    );
     if (couponClaim && "error" in couponClaim) {
       return NextResponse.json({ error: couponClaim.error }, { status: 400 });
     }

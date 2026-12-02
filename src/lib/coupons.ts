@@ -33,6 +33,7 @@ export function campaignView(c: CouponCampaign) {
     maxDiscountSatang: c.maxDiscountSatang,
     minSpendSatang:    c.minSpendSatang,
     categories:        c.categories,
+    serviceIds:        c.serviceIds,
     validFrom:         c.validFrom.toISOString(),
     validUntil:        c.validUntil.toISOString(),
     claimMode:         c.claimMode,

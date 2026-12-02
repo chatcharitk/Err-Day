@@ -16,8 +16,15 @@ interface Campaign {
   id: string; code: string; name: string; description: string | null; terms: string | null;
   discountType: string; discountValue: number; maxDiscountSatang: number | null; minSpendSatang: number; categories: string[];
   validFrom: string; validUntil: string; claimMode: string; usesPerCoupon: number; maxClaims: number | null; isActive: boolean;
+  serviceIds: string[]; branchIds: string[]; bookable: boolean; dailyLimit: number | null; takenToday: number;
   phase: CampaignPhase; issued: number; uses: number; discountSatang: number;
 }
+interface DayRow {
+  date: string;
+  bookings: { id: string; time: string; branch: string; customer: string; done: boolean; noShow: boolean }[];
+}
+type ServiceOpt = { id: string; nameTh: string; category: string };
+type BranchOpt = { id: string; name: string };
 interface Holder {
   id: string; source: string; createdAt: string; usesAllowed: number; usesUsed: number; voided: boolean; status: string;
   customer: { id: string; name: string; phone: string };
@@ -30,8 +37,10 @@ interface Props {
   compact?: boolean;
   today: string;
   categories: string[];
+  services: ServiceOpt[];
+  branches: BranchOpt[];
   campaigns: Campaign[];
-  selected: { id: string; coupons: Holder[] } | null;
+  selected: { id: string; coupons: Holder[]; days: DayRow[] } | null;
 }
 
 const baht = (satang: number) => `฿${(satang / 100).toLocaleString("th-TH")}`;
@@ -45,9 +54,18 @@ const PHASE: Record<CampaignPhase, { label: string; bg: string; fg: string }> = 
   inactive: { label: "ปิดอยู่",    bg: "#FEE2E2", fg: "#991B1B" },
 };
 const STATUS: Record<string, string> = { usable: "ยังไม่ใช้", upcoming: "รอเริ่ม", used: "ใช้แล้ว", expired: "หมดอายุ", void: "ยกเลิก" };
-const SOURCE: Record<string, string> = { CLAIM: "กดรับใน LINE", CODE: "กรอกโค้ด", ADMIN: "แอดมินแจก", BULK: "แจกกลุ่ม" };
+const SOURCE: Record<string, string> = { CLAIM: "กดรับใน LINE", CODE: "กรอกโค้ด", ADMIN: "แอดมินแจก", BULK: "แจกกลุ่ม", BOOKING: "จองออนไลน์ด้วยโค้ด" };
 
-export default function CouponsManager({ today, categories, campaigns, selected, basePath = "/admin/coupons", compact = false }: Props) {
+/** "สระไดร์ · เซ็นทรัลเวิลด์" — what the coupon covers and where. */
+function scopeLabel(c: Campaign, services: ServiceOpt[], branches: BranchOpt[]) {
+  const svc = c.serviceIds.length
+    ? `เฉพาะ ${c.serviceIds.map(id => services.find(s => s.id === id)?.nameTh ?? id).join(", ")}`
+    : c.categories.length ? `เฉพาะ ${c.categories.join(", ")}` : "ทุกบริการ (ยกเว้นสมาชิก/แพ็กเกจ)";
+  const br = c.branchIds.length ? ` · สาขา ${c.branchIds.map(id => branches.find(b => b.id === id)?.name ?? id).join(", ")}` : "";
+  return svc + br;
+}
+
+export default function CouponsManager({ today, categories, services, branches, campaigns, selected, basePath = "/admin/coupons", compact = false }: Props) {
   const router = useRouter();
   const [editing, setEditing] = useState<Campaign | "new" | null>(null);
   const current = selected ? campaigns.find(c => c.id === selected.id) ?? null : null;
@@ -89,7 +107,14 @@ export default function CouponsManager({ today, categories, campaigns, selected,
                 <p className="text-xs mt-1" style={{ color: MUTED }}>
                   โค้ด <b style={{ color: TEXT }}>{c.code}</b> · {fmtDay(c.validFrom)} – {Number(c.validUntil.slice(0, 4)) >= 2099 ? "ไม่มีวันหมดอายุ" : fmtDay(c.validUntil)}
                 </p>
-                <p className="text-xs" style={{ color: MUTED }}>{CLAIM_MODE_LABEL[c.claimMode as ClaimMode] ?? c.claimMode}</p>
+                <p className="text-xs" style={{ color: MUTED }}>
+                  {CLAIM_MODE_LABEL[c.claimMode as ClaimMode] ?? c.claimMode}{c.bookable && " · ลูกค้ากรอกโค้ดตอนจองออนไลน์ได้"}
+                </p>
+                {c.dailyLimit != null && c.phase === "active" && (
+                  <p className="text-xs font-bold mt-1" style={{ color: c.takenToday >= c.dailyLimit ? "#B91C1C" : "#166534" }}>
+                    วันนี้ {c.takenToday}/{c.dailyLimit} สิทธิ์{c.takenToday >= c.dailyLimit ? " · เต็ม" : ""}
+                  </p>
+                )}
                 <div className="flex gap-4 mt-3 pt-3 text-xs" style={{ borderTop: `1px solid ${BORDER}`, color: MUTED }}>
                   <span>แจก <b style={{ color: TEXT }}>{c.issued}</b>{c.maxClaims ? `/${c.maxClaims}` : ""}</span>
                   <span>ใช้ <b style={{ color: TEXT }}>{c.uses}</b></span>
@@ -102,11 +127,12 @@ export default function CouponsManager({ today, categories, campaigns, selected,
       )}
 
       {current && selected && (
-        <CampaignDetail key={current.id} campaign={current} holders={selected.coupons} compact={compact} onEdit={() => setEditing(current)} />
+        <CampaignDetail key={current.id} campaign={current} holders={selected.coupons} days={selected.days} today={today}
+          services={services} branches={branches} compact={compact} onEdit={() => setEditing(current)} />
       )}
 
       {editing && (
-        <CampaignForm initial={editing === "new" ? null : editing} today={today} categories={categories}
+        <CampaignForm initial={editing === "new" ? null : editing} today={today} categories={categories} services={services} branches={branches}
           onClose={() => setEditing(null)}
           onSaved={(id) => { setEditing(null); router.push(`${basePath}?c=${id}`, { scroll: false }); router.refresh(); }} />
       )}
@@ -116,7 +142,10 @@ export default function CouponsManager({ today, categories, campaigns, selected,
 
 // ── Detail: issue + holders ──────────────────────────────────────────────────
 
-function CampaignDetail({ campaign, holders, onEdit, compact = false }: { campaign: Campaign; holders: Holder[]; onEdit: () => void; compact?: boolean }) {
+function CampaignDetail({ campaign, holders, days, today, services, branches, onEdit, compact = false }: {
+  campaign: Campaign; holders: Holder[]; days: DayRow[]; today: string; services: ServiceOpt[]; branches: BranchOpt[];
+  onEdit: () => void; compact?: boolean;
+}) {
   const router = useRouter();
   const [customer, setCustomer] = useState<CustomerValue>({ id: null, name: "", phone: "" });
   const [busy, setBusy] = useState(false);
@@ -152,7 +181,8 @@ function CampaignDetail({ campaign, holders, onEdit, compact = false }: { campai
             {couponValueLabel(campaign)}
             {campaign.minSpendSatang > 0 && ` · ขั้นต่ำ ${baht(campaign.minSpendSatang)}`}
             {` · ใช้ได้ ${campaign.usesPerCoupon} ครั้ง/ใบ`}
-            {` · ${campaign.categories.length ? `เฉพาะ ${campaign.categories.join(", ")}` : "ทุกบริการ (ยกเว้นสมาชิก/แพ็กเกจ)"}`}
+            {` · ${scopeLabel(campaign, services, branches)}`}
+            {campaign.dailyLimit != null && ` · วันละ ${campaign.dailyLimit} สิทธิ์ (ใครจองก่อนได้ก่อน)`}
           </p>
         </div>
         <button onClick={onEdit} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm" style={{ border: `1px solid ${BORDER}`, color: TEXT }}>
@@ -193,6 +223,8 @@ function CampaignDetail({ campaign, holders, onEdit, compact = false }: { campai
 
       {msg && <p className="text-sm mb-3" style={{ color: "#166534" }}>{msg}</p>}
       {err && <p className="text-sm mb-3" style={{ color: "#B91C1C" }}>{err}</p>}
+
+      {days.length > 0 && <DayQuota days={days} limit={campaign.dailyLimit} today={today} compact={compact} />}
 
       <p className="text-sm font-semibold mb-2" style={{ color: TEXT }}>ผู้ถือคูปอง ({holders.length})</p>
       {holders.length === 0 ? (
@@ -249,6 +281,54 @@ function CampaignDetail({ campaign, holders, onEdit, compact = false }: { campai
   );
 }
 
+// ── Daily slots: who booked which day (first come, first served) ──────────
+
+function DayQuota({ days, limit, today, compact }: { days: DayRow[]; limit: number | null; today: string; compact: boolean }) {
+  const total = days.reduce((n, d) => n + d.bookings.length, 0);
+  const done = days.reduce((n, d) => n + d.bookings.filter(b => b.done).length, 0);
+  return (
+    <div className="mb-5">
+      <p className="text-sm font-semibold mb-1" style={{ color: TEXT }}>สิทธิ์รายวัน</p>
+      <p className="text-xs mb-2" style={{ color: MUTED }}>
+        จองแล้วทั้งหมด <b style={{ color: TEXT }}>{total}</b>{limit != null && <> จาก {limit * days.length}</>} · มาใช้แล้ว <b style={{ color: TEXT }}>{done}</b>
+        {" · "}ยกเลิกคิว = คืนสิทธิ์ของวันนั้นอัตโนมัติ
+      </p>
+      <div className={compact ? "grid gap-1.5" : "grid gap-1.5 sm:grid-cols-2"}>
+        {days.map(d => {
+          const n = d.bookings.length;
+          const full = limit != null && n >= limit;
+          const past = d.date < today;
+          return (
+            <div key={d.date} className="rounded-lg px-3 py-2" style={{
+              border: `1px solid ${d.date === today ? ORANGE : BORDER}`,
+              background: past ? "#FAFAF9" : full ? "#FEF2F2" : "white", opacity: past ? 0.75 : 1,
+            }}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span style={{ color: TEXT }}>{fmtDay(d.date)}{d.date === today && <b style={{ color: ORANGE }}> · วันนี้</b>}</span>
+                <b style={{ color: full ? "#B91C1C" : n > 0 ? "#166534" : MUTED }}>
+                  {n}{limit != null && `/${limit}`}{full && " เต็ม"}
+                </b>
+              </div>
+              {d.bookings.length > 0 && (
+                <p className="text-[11px] mt-0.5 leading-relaxed" style={{ color: MUTED }}>
+                  {d.bookings.map((b, i) => (
+                    <span key={b.id}>
+                      {i > 0 && " · "}
+                      <span style={{ color: b.done ? "#166534" : b.noShow ? "#B91C1C" : TEXT }}>
+                        {b.time} {b.customer}{b.done ? " ✓" : b.noShow ? " (ไม่มา)" : ""}
+                      </span>
+                    </span>
+                  ))}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // ── Holder rows: usage list + actions (shared by table and card layouts) ───
 
 type Act = (body: Record<string, unknown>, okMsg?: (d: Record<string, unknown>) => string) => Promise<void>;
@@ -291,8 +371,8 @@ function HolderButtons({ h, busy, act }: { h: Holder; busy: boolean; act: Act })
 
 // ── Create / edit form ───────────────────────────────────────────────────────
 
-function CampaignForm({ initial, today, categories, onClose, onSaved }: {
-  initial: Campaign | null; today: string; categories: string[];
+function CampaignForm({ initial, today, categories, services, branches, onClose, onSaved }: {
+  initial: Campaign | null; today: string; categories: string[]; services: ServiceOpt[]; branches: BranchOpt[];
   onClose: () => void; onSaved: (id: string) => void;
 }) {
   const [f, setF] = useState(() => ({
@@ -310,6 +390,10 @@ function CampaignForm({ initial, today, categories, onClose, onSaved }: {
     claimMode:     initial?.claimMode ?? "CODE",
     usesPerCoupon: String(initial?.usesPerCoupon ?? 1),
     maxClaims:     initial?.maxClaims ? String(initial.maxClaims) : "",
+    serviceIds:    initial?.serviceIds ?? [] as string[],
+    branchIds:     initial?.branchIds ?? [] as string[],
+    bookable:      initial?.bookable ?? false,
+    dailyLimit:    initial?.dailyLimit ? String(initial.dailyLimit) : "",
     isActive:      initial?.isActive ?? true,
   }));
   const [busy, setBusy] = useState(false);
@@ -321,7 +405,7 @@ function CampaignForm({ initial, today, categories, onClose, onSaved }: {
     try {
       const res = await fetch(initial ? `/api/admin/coupons/${initial.id}` : "/api/admin/coupons", {
         method: initial ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...f, maxClaims: f.maxClaims || null }),
+        body: JSON.stringify({ ...f, maxClaims: f.maxClaims || null, dailyLimit: f.dailyLimit || null }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setErr(d.error ?? "บันทึกไม่สำเร็จ"); return; }
@@ -408,6 +492,62 @@ function CampaignForm({ initial, today, categories, onClose, onSaved }: {
               })}
             </div>
             <p className="text-[11px] mt-1" style={{ color: MUTED }}>ไม่ลดค่าสมาชิกและแพ็กเกจเสมอ · ถ้าเลือกหมวด จะไม่ลดบริการเสริม (add-on)</p>
+          </div>
+
+          <div className="col-span-2">
+            <label className={label} style={{ color: MUTED }}>หรือเลือกเฉพาะบริการ (ไม่บังคับ · เลือกแล้วจะไม่ดูหมวดด้านบน)</label>
+            {f.serviceIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-1.5">
+                {f.serviceIds.map(id => (
+                  <button key={id} type="button" onClick={() => set("serviceIds", f.serviceIds.filter(x => x !== id))}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1" style={{ background: ORANGE, color: "white" }}>
+                    {services.find(s => s.id === id)?.nameTh ?? id} <X size={12} />
+                  </button>
+                ))}
+              </div>
+            )}
+            <select className={input} style={box} value=""
+              onChange={e => { const v = e.target.value; if (v && !f.serviceIds.includes(v)) set("serviceIds", [...f.serviceIds, v]); }}>
+              <option value="">+ เพิ่มบริการ</option>
+              {categories.filter(c => c !== "Membership" && c !== "แพ็กเกจ").map(cat => (
+                <optgroup key={cat} label={cat}>
+                  {services.filter(s => s.category === cat && !f.serviceIds.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.nameTh}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+
+          <div className="col-span-2">
+            <label className={label} style={{ color: MUTED }}>ใช้ได้ที่สาขา</label>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => set("branchIds", [])}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold"
+                style={f.branchIds.length === 0 ? { background: ORANGE, color: "white" } : { ...box }}>ทุกสาขา</button>
+              {branches.map(b => {
+                const on = f.branchIds.includes(b.id);
+                return (
+                  <button key={b.id} type="button"
+                    onClick={() => set("branchIds", on ? f.branchIds.filter(x => x !== b.id) : [...f.branchIds, b.id])}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold"
+                    style={on ? { background: ORANGE, color: "white" } : { ...box }}>{b.name}</button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="col-span-2 rounded-xl p-3" style={{ background: "#FFF8F4", border: `1px solid ${BORDER}` }}>
+            <label className="flex items-center gap-2 text-sm font-medium" style={{ color: TEXT }}>
+              <input type="checkbox" checked={f.bookable} onChange={e => set("bookable", e.target.checked)} style={{ width: 16, height: 16 }} />
+              ลูกค้ากรอกโค้ดตอนจองออนไลน์ได้
+            </label>
+            <p className="text-[11px] mt-1" style={{ color: MUTED }}>
+              ช่อง “มีโค้ด?” จะขึ้นในหน้าจองเฉพาะบริการ/สาขาที่เลือกไว้ · ช่วงวันที่ด้านบน = วันที่มาใช้บริการ · POS ใส่คูปองให้เองตอนคิดเงิน
+            </p>
+            <div className="mt-2">
+              <label className={label} style={{ color: MUTED }}>จำกัดต่อวัน (คิว · ไม่บังคับ)</label>
+              <input className={input} style={box} inputMode="numeric" value={f.dailyLimit} onChange={e => set("dailyLimit", e.target.value)} placeholder="ไม่จำกัด" />
+              <p className="text-[11px] mt-1" style={{ color: MUTED }}>ใครจองก่อนได้ก่อน · ลูกค้าที่กรอกโค้ดเห็นจำนวนที่เหลือของแต่ละวัน</p>
+            </div>
           </div>
 
           <div className="col-span-2">

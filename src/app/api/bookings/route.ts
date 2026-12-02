@@ -8,6 +8,8 @@ import { hasMemberPricingOnDate, serviceMemberRate } from "@/lib/member-pricing"
 import { issueReceiptForBookingTx } from "@/lib/receipts";
 import { requireAdmin } from "@/lib/admin-auth";
 import { BOOKING_TERMS_VERSION } from "@/lib/terms";
+import { bookingRuleProblem, campaignByCode, couponNote, holdCampaignCoupon, lockCampaignSlot } from "@/lib/coupon-booking";
+import { quoteCoupon } from "@/lib/coupon-rules";
 
 export async function POST(request: Request) {
   try {
@@ -22,6 +24,7 @@ export async function POST(request: Request) {
       commissionSatang,             // admin-only per-booking override
       tipSatang,                    // admin-only customer tip for this booking
       termsAccepted,                // customer ticked the late-arrival terms
+      couponCode,                   // code typed on the booking page (bookable campaign)
     } = body;
 
     // Verified server-side — never trust the client's skipConflictCheck flag.
@@ -105,8 +108,18 @@ export async function POST(request: Request) {
     // value from the admin booking form takes precedence.
     const serviceCommission = await prisma.service.findUnique({
       where: { id: serviceId },
-      select: { commissionSatang: true },
+      select: { commissionSatang: true, category: true },
     });
+
+    // A booking-page code: the rules that don't depend on the customer are
+    // checked here; the day's slot and "1 person 1 right" inside the lock below.
+    const campaign = couponCode ? await campaignByCode(couponCode) : null;
+    if (couponCode) {
+      const problem = !campaign || !campaign.bookable
+        ? "ไม่พบโค้ดนี้"
+        : bookingRuleProblem(campaign, { branchId, serviceId, category: serviceCommission?.category ?? null, ymd: String(date) });
+      if (problem) return NextResponse.json({ error: problem, coupon: true }, { status: 409 });
+    }
     const defaultCommissionSatang =
       (serviceCommission?.commissionSatang ?? 0)
       + addonRows.reduce((sum, addon) => sum + addon.commissionSatang, 0);
@@ -131,6 +144,12 @@ export async function POST(request: Request) {
           online: true, db: tx,
         });
         if (!result.ok) return { ok: false as const, result };
+      }
+
+      if (campaign) {
+        const known = await tx.customer.findUnique({ where: { phone: finalPhone }, select: { id: true } });
+        const problem = await lockCampaignSlot(tx, campaign, { ymd: String(date), customerId: known?.id ?? null });
+        if (problem) return { ok: false as const, couponError: problem };
       }
 
       // Upsert customer by phone, linking Line account + picture if provided.
@@ -185,6 +204,15 @@ export async function POST(request: Request) {
         finalTotalPrice = isAdminCaller
           ? (finalTotalPrice > 0 ? Math.min(finalTotalPrice, resolvedTotal) : finalTotalPrice)
           : resolvedTotal;
+        // The code's discount comes off what the customer will pay; POS applies
+        // the same coupon at checkout (the customer holds it from now on).
+        if (campaign) {
+          const off = quoteCoupon(campaign, [
+            { serviceId, category: serviceCommission?.category ?? null, amountSatang: servicePrice },
+            ...addonCreates.map((a) => ({ serviceId: null, category: null, amountSatang: a.price })),
+          ]).discountSatang;
+          finalTotalPrice = Math.max(0, finalTotalPrice - off);
+        }
       }
 
       const created = await tx.booking.create({
@@ -204,7 +232,11 @@ export async function POST(request: Request) {
           // explicitly and never notes — a staff note must not leak to the
           // customer-facing side. Callers that only send notes (LIFF booking)
           // keep the original mirror-to-both behavior.
-          internalNotes: internalNotes !== undefined ? (internalNotes || null) : (notes || null),
+          internalNotes: [
+            internalNotes !== undefined ? internalNotes : notes,
+            campaign ? couponNote(campaign) : null,
+          ].filter(Boolean).join("\n") || null,
+          ...(campaign ? { couponCampaignId: campaign.id } : {}),
           status: reqStatus,
           // "Create + checkout in one go": when the caller creates the booking
           // already COMPLETED, stamp completedAt with the booking's own day so
@@ -246,6 +278,8 @@ export async function POST(request: Request) {
         },
       });
 
+      if (campaign) await holdCampaignCoupon(tx, campaign, customer.id);
+
       // Created already paid ("create + checkout in one go") — issue its receipt
       // in the same transaction, so a sale never exists without its document.
       if (created.paidAt) {
@@ -255,6 +289,9 @@ export async function POST(request: Request) {
       return { ok: true as const, booking: created };
     });
 
+    if (!outcome.ok && "couponError" in outcome) {
+      return NextResponse.json({ error: outcome.couponError, coupon: true }, { status: 409 });
+    }
     if (!outcome.ok) {
       const { result } = outcome;
       const msg =

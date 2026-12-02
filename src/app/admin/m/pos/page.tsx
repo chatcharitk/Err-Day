@@ -30,6 +30,8 @@ export default async function MobilePosPage({
     isMember:    boolean;
     /** Add-ons attached to the booking (snapshot prices at booking time). */
     addons:      { addonId: string; name: string; price: number }[];
+    /** Booked with this coupon code — POS applies the coupon at checkout. */
+    couponCode:  string | null;
   } | null = null;
 
   if (bookingId) {
@@ -47,6 +49,7 @@ export default async function MobilePosPage({
         addons: {
           include: { addon: { select: { id: true, nameTh: true } } },
         },
+        couponCampaign: { select: { code: true } },
       },
     });
     if (b) {
@@ -65,6 +68,7 @@ export default async function MobilePosPage({
           name:    a.addon.nameTh,
           price:   a.price,           // snapshot price already reflects any member discount
         })),
+        couponCode:  b.couponCampaign?.code ?? null,
       };
     }
   }

@@ -494,8 +494,14 @@ model Booking {
   receipts          Receipt[]
   cheers            BookingCheer[]
   couponRedemptions CouponRedemption[]
+  /// Coupon campaign this booking holds a slot of (booked online with its code,
+  /// or the coupon was used on this sale). Counts toward the campaign's daily
+  /// limit unless CANCELLED.
+  couponCampaignId  String?
+  couponCampaign    CouponCampaign? @relation(fields: [couponCampaignId], references: [id], onDelete: SetNull)
 
   @@index([branchId, date])
+  @@index([couponCampaignId, date])
   @@index([customerId])
   @@index([staffId, date])
   @@index([status, date])
@@ -1040,10 +1046,19 @@ model CouponCampaign {
   usesPerCoupon     Int      @default(1)
   /// Most coupons this campaign may hand out in total. Null = unlimited.
   maxClaims         Int?
+  /// Services the discount covers. Non-empty = only these (overrides `categories`).
+  serviceIds        String[] @default([])
+  /// Branches where it can be booked / used. Empty = every branch.
+  branchIds         String[] @default([])
+  /// Customers may type the code on the online booking page (it reserves a slot).
+  bookable          Boolean  @default(false)
+  /// Most bookings per appointment day, first come first served. Null = no limit.
+  dailyLimit        Int?
   isActive          Boolean  @default(true)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   coupons           Coupon[]
+  bookings          Booking[]
 }
 
 /// One customer's coupon from a campaign — at most one per campaign.

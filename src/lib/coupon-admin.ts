@@ -79,6 +79,15 @@ export function parseCampaignInput(b: Record<string, unknown>, partial = false):
     if (n !== null && (!Number.isFinite(n) || n < 1)) return { error: "จำนวนคูปองทั้งหมดไม่ถูกต้อง" };
     data.maxClaims = n;
   }
+  const ids = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && !!x.trim()))] : [];
+  if (has("serviceIds")) data.serviceIds = ids(b.serviceIds);
+  if (has("branchIds")) data.branchIds = ids(b.branchIds);
+  if (typeof b.bookable === "boolean") data.bookable = b.bookable;
+  if (has("dailyLimit")) {
+    const n = b.dailyLimit === null || b.dailyLimit === "" ? null : Math.round(Number(b.dailyLimit));
+    if (n !== null && (!Number.isFinite(n) || n < 1 || n > 999)) return { error: "จำนวนต่อวันต้อง 1–999" };
+    data.dailyLimit = n;
+  }
   if (typeof b.isActive === "boolean") data.isActive = b.isActive;
   return { data };
 }

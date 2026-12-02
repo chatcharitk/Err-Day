@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Clock, AlertCircle, Star, Ban, LogOut, Sparkles,
-         ChevronDown, ChevronUp, Droplets, Wind, Hand, Layers, Flower2, Plus } from "lucide-react";
+         ChevronDown, ChevronUp, Droplets, Wind, Hand, Layers, Flower2, Plus, Ticket, X } from "lucide-react";
 import { useLiff } from "@/hooks/useLiff";
 import { onlineStartTimes } from "@/lib/slots";
 import { branchHours } from "@/lib/branch-hours";
@@ -23,6 +23,7 @@ import { BOOKING_TERMS_TH, BOOKING_TERMS_EN } from "@/lib/terms";
 import { DAVINES_SPA_PROMOTION, getCurrentOrUpcomingPromotion, getPromotionServicePrice, getServicePromotion } from "@/lib/promotions";
 import type { Branch, Service, BranchService, ServiceAddon } from "@/generated/prisma/client";
 import { addonOfferedOn } from "@/lib/addon-availability";
+import { quoteCoupon } from "@/lib/coupon-rules";
 
 type BranchServiceWithService = BranchService & { service: Service };
 
@@ -40,6 +41,21 @@ const LINE_SVG = (
 
 // Hair colour is a long service — restrict to a sensible window regardless of branch hours
 const HAIR_COLOR_SLOTS = ["11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00"];
+
+/** A code typed on the booking page (bookable coupon campaign) with its days left. */
+interface CodeQuota {
+  code: string; name: string; terms: string | null; valueLabel: string;
+  discountType: string; discountValue: number; maxDiscountSatang: number | null; minSpendSatang: number;
+  categories: string[]; serviceIds: string[];
+  validFrom: string; validUntil: string; dailyLimit: number | null;
+  days: { date: string; booked: number }[];
+  /** The service it was checked against — another service drops the code. */
+  forServiceId: string;
+}
+
+function ymdLocal(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 function formatPrice(satang: number) {
   return `฿${(satang / 100).toLocaleString()}`;
@@ -250,6 +266,21 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
   );
   const [lineName, setLineName] = useState("");
 
+  // Booking-page codes: offers say which services take one (never the code itself).
+  const [codeOffers, setCodeOffers] = useState<{ serviceIds: string[]; categories: string[] }[]>([]);
+  const [code, setCode] = useState<CodeQuota | null>(null);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [codeErr, setCodeErr] = useState("");
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/coupons/offers?branchId=${encodeURIComponent(branch.id)}`)
+      .then((r) => (r.ok ? r.json() : { offers: [] }))
+      .then((d) => { if (alive) setCodeOffers(d.offers ?? []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [branch.id]);
+
   // Restore booking state after Line LIFF login redirect (runs client-side only)
   useEffect(() => {
     try {
@@ -383,9 +414,47 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
     selectedService?.service.endsOn ?? null);
   const addonsTotal = selectedAddonItems.reduce((sum, a) => sum + a.price, 0);
 
+  const codeOffered = !!selectedService && codeOffers.some((o) => o.serviceIds.length > 0
+    ? o.serviceIds.includes(selectedService.serviceId)
+    : o.categories.length === 0 || o.categories.includes(selectedService.service.category));
+  const activeCode = code && selectedService && code.forServiceId === selectedService.serviceId ? code : null;
+  /** The code's day still has a slot (always true without a code). */
+  const codeDayOk = (d: Date) => {
+    if (!activeCode) return true;
+    const day = activeCode.days.find((x) => x.date === ymdLocal(d));
+    return !!day && (activeCode.dailyLimit == null || day.booked < activeCode.dailyLimit);
+  };
+  const codeOff = activeCode && selectedService
+    ? quoteCoupon(activeCode, [{ serviceId: selectedService.serviceId, category: selectedService.service.category, amountSatang: selectedService.price }]).discountSatang
+    : 0;
+  const codeValue = activeCode && selectedService
+    ? (codeOff >= selectedService.price ? (lang === "th" ? "ฟรี" : "Free") : (lang === "th" ? `ลด ${formatPrice(codeOff)}` : `${formatPrice(codeOff)} off`))
+    : "";
+  const loadCode = async (typed: string) => {
+    if (!selectedService || !typed.trim()) return;
+    setCodeBusy(true);
+    setCodeErr("");
+    try {
+      const q = new URLSearchParams({ code: typed.trim(), branchId: branch.id, serviceId: selectedService.serviceId });
+      const r = await fetch(`/api/coupons/quota?${q}`, { cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setCode(null);
+        setCodeErr(d.error ?? (lang === "th" ? "ใช้โค้ดนี้ไม่ได้" : "This code can't be used"));
+        return;
+      }
+      setCode({ ...d, forServiceId: selectedService.serviceId });
+      setCodeInput("");
+    } catch {
+      setCodeErr(lang === "th" ? "เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง" : "Connection failed — please try again");
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
   const canProceed = () => {
     if (step === 0) return !!selectedService;
-    if (step === 2) return !!selectedDate && !!selectedTime;
+    if (step === 2) return !!selectedDate && !!selectedTime && codeDayOk(selectedDate);
     if (step === 3) return form.name.trim() !== "" && form.phone.trim() !== "";
     return true;
   };
@@ -438,11 +507,15 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
           linePictureUrl:   liff.profile?.pictureUrl  || null,
           lineDisplayName:  lineName || null,
           termsAccepted:    true,
+          ...(activeCode ? { couponCode: activeCode.code } : {}),
         }),
       });
 
       if (res.status === 409) {
-        setError(u.errorConflict);
+        // A code problem (day just filled up, already used…) says so itself.
+        const d = await res.json().catch(() => ({}));
+        setError(d.coupon && d.error ? d.error : u.errorConflict);
+        if (d.coupon && activeCode) void loadCode(activeCode.code);
         setLoading(false);
         return;
       }
@@ -894,6 +967,90 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
                 <AlertCircle className="w-4 h-4" /> {u.hairColorNotice}
               </p>
             )}
+            {codeOffered && (
+              <div className="bg-white rounded-xl border p-4 mb-4" style={{ borderColor: activeCode ? "#B52F3A" : "#EADDD4" }}>
+                {activeCode ? (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium flex items-center gap-1.5" style={{ color: "#45352F" }}>
+                          <Ticket className="w-4 h-4 flex-shrink-0" style={{ color: "#B52F3A" }} />
+                          {activeCode.code} · {activeCode.name}
+                        </p>
+                        <p className="text-xs mt-0.5" style={{ color: "#B52F3A" }}>
+                          {codeValue} {lang === "th" ? "เมื่อจองด้วยโค้ดนี้" : "with this code"}
+                        </p>
+                      </div>
+                      <button type="button" onClick={() => { setCode(null); setCodeErr(""); }} className="p-1 -m-1" style={{ color: "#977A6F" }}
+                        aria-label={lang === "th" ? "ไม่ใช้โค้ด" : "Remove code"}>
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-xs mt-3 mb-1.5" style={{ color: "#6F574D" }}>
+                      {activeCode.dailyLimit != null
+                        ? (lang === "th"
+                            ? `สิทธิ์ที่เหลือ (วันละ ${activeCode.dailyLimit} คิว · ใครจองก่อนได้ก่อน) — แตะเพื่อเลือกวัน`
+                            : `Places left (${activeCode.dailyLimit} a day · first come, first served) — tap a day`)
+                        : (lang === "th" ? "วันที่ใช้โค้ดได้ — แตะเพื่อเลือกวัน" : "Days this code works — tap a day")}
+                    </p>
+                    {activeCode.days.length === 0 ? (
+                      <p className="text-xs" style={{ color: "#B52F3A" }}>{lang === "th" ? "หมดช่วงใช้โค้ดแล้ว" : "This code has ended"}</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeCode.days.map((d) => {
+                          const left = activeCode.dailyLimit == null ? null : Math.max(0, activeCode.dailyLimit - d.booked);
+                          const full = left === 0;
+                          const picked = !!selectedDate && ymdLocal(selectedDate) === d.date;
+                          return (
+                            <button key={d.date} type="button" disabled={full}
+                              onClick={() => { setSelectedDate(new Date(d.date + "T12:00:00")); setSelectedTime(""); }}
+                              className="px-2.5 py-1.5 rounded-lg text-xs text-center min-w-[64px] disabled:cursor-not-allowed"
+                              style={picked
+                                ? { background: "#B52F3A", color: "white", border: "1px solid #B52F3A" }
+                                : full
+                                  ? { background: "#F5F0EC", color: "#B8A69C", border: "1px solid #EADDD4" }
+                                  : { background: "white", color: "#45352F", border: "1px solid #D8B4A3" }}>
+                              <span className="block font-medium">
+                                {new Date(d.date + "T12:00:00").toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" })}
+                              </span>
+                              <span className="block">
+                                {full ? (lang === "th" ? "เต็ม" : "Full") : left == null ? (lang === "th" ? "ว่าง" : "Open") : (lang === "th" ? `เหลือ ${left}` : `${left} left`)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {selectedDate && !codeDayOk(selectedDate) && (
+                      <p className="text-xs mt-2" style={{ color: "#B52F3A" }}>
+                        {lang === "th"
+                          ? "วันที่เลือกใช้โค้ดนี้ไม่ได้ (เต็มหรืออยู่นอกช่วง) — เลือกวันที่ยังมีสิทธิ์ หรือกด ✕ เพื่อจองแบบไม่ใช้โค้ด"
+                          : "This code can't be used on the chosen day (full or outside its dates) — pick a day with places, or tap ✕ to book without it"}
+                      </p>
+                    )}
+                    {activeCode.terms && <p className="text-[11px] mt-2 whitespace-pre-line" style={{ color: "#977A6F" }}>{activeCode.terms}</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium mb-2 flex items-center gap-1.5" style={{ color: "#45352F" }}>
+                      <Ticket className="w-4 h-4" style={{ color: "#B52F3A" }} />
+                      {lang === "th" ? "มีโค้ดสิทธิ์พิเศษ?" : "Have a code?"}
+                    </p>
+                    <div className="flex gap-2">
+                      <Input value={codeInput} onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                        onKeyDown={(e) => { if (e.key === "Enter") void loadCode(codeInput); }}
+                        placeholder={lang === "th" ? "กรอกโค้ด" : "Enter code"} className="uppercase" autoCapitalize="characters" />
+                      <button type="button" onClick={() => void loadCode(codeInput)} disabled={codeBusy || !codeInput.trim()}
+                        className="px-4 rounded-md text-sm font-medium text-white flex-shrink-0 disabled:opacity-40" style={{ backgroundColor: "#B52F3A" }}>
+                        {codeBusy ? "…" : (lang === "th" ? "ใช้โค้ด" : "Apply")}
+                      </button>
+                    </div>
+                    {codeErr && <p className="text-xs mt-2" style={{ color: "#B52F3A" }}>{codeErr}</p>}
+                  </>
+                )}
+              </div>
+            )}
+
             <div className="bg-white rounded-xl border p-4 mb-6 flex justify-center" style={{ borderColor: "#EADDD4" }}>
               <Calendar
                 mode="single"
@@ -901,6 +1058,7 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
                 onSelect={(d) => { setSelectedDate(d); setSelectedTime(""); }}
                 disabled={(date) =>
                   date < new Date(new Date().setHours(0, 0, 0, 0)) ||
+                  !codeDayOk(date) ||
                   (addonLastDay !== null &&
                     !addonOfferedOn({ availableUntil: addonLastDay }, `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`))}
                 className="rounded-md"
@@ -1022,6 +1180,15 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
                     </div>
                   );
                 })()}
+
+                {activeCode && (
+                  <div className="flex justify-between items-start">
+                    <span className="text-sm" style={{ color: "#977A6F" }}>{lang === "th" ? "โค้ด" : "Code"}</span>
+                    <span className="text-sm font-medium text-right" style={{ color: "#B52F3A" }}>
+                      {activeCode.code} · {codeValue}{codeOff >= (selectedService?.price ?? 0) ? ` (−${formatPrice(codeOff)})` : ""}
+                    </span>
+                  </div>
+                )}
 
                 {selectedAddonItems.length > 0 && (
                   <>

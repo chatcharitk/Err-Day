@@ -5,6 +5,8 @@ import { addMinutes, checkCapacity, SALE_ONLY_SKUS } from "@/lib/capacity";
 import { sendBookingCancelled, sendGroupBookingNotice } from "@/lib/notifications";
 import { hasMemberPricingOnDate } from "@/lib/member-pricing";
 import { getPromotionServicePrice } from "@/lib/promotions";
+import { bookingRuleProblem, lockCampaignSlot } from "@/lib/coupon-booking";
+import { quoteCoupon } from "@/lib/coupon-rules";
 
 const CANCELLATION_CUTOFF_MS = 30 * 60 * 1000;
 
@@ -93,6 +95,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     const newEndTime = addMinutes(newStartTime, bs.duration);
 
+    // Booked with a code: a move must stay inside the code's rules, and onto a
+    // day that still has a slot (checked again under the lock below).
+    const campaign = booking.couponCampaignId
+      ? await prisma.couponCampaign.findUnique({ where: { id: booking.couponCampaignId } })
+      : null;
+    const moved = newDate !== booking.date.toISOString().slice(0, 10) || newBranchId !== booking.branchId || newServiceId !== booking.serviceId;
+    if (campaign && moved) {
+      const problem = bookingRuleProblem(campaign, { branchId: newBranchId, serviceId: newServiceId, category: bs.service.category, ymd: newDate });
+      if (problem) return NextResponse.json({ error: `เปลี่ยนไม่ได้ เพราะจองด้วยโค้ด ${campaign.code}: ${problem}` }, { status: 409 });
+    }
+
     const result = await checkCapacity({
       branchId: newBranchId,
       date: newDate,
@@ -138,10 +151,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         : bs.price;
     const promotionalPrice = getPromotionServicePrice(newServiceId, newDate, hasMemberPricing);
     const servicePrice = promotionalPrice ?? (hasMemberPricing ? Math.min(bs.price, configuredMemberPrice) : bs.price);
-    const newTotal = servicePrice + addonOptions.reduce((sum, addon) => sum + addon.price, 0);
+    const couponOff = campaign
+      ? quoteCoupon(campaign, [
+          { serviceId: newServiceId, category: bs.service.category, amountSatang: servicePrice },
+          ...addonOptions.map((a) => ({ serviceId: null, category: null, amountSatang: a.price })),
+        ]).discountSatang
+      : 0;
+    const newTotal = Math.max(0, servicePrice + addonOptions.reduce((sum, addon) => sum + addon.price, 0) - couponOff);
     const nextNotes = notes === undefined ? booking.notes : String(notes).trim().slice(0, 1000) || null;
 
     const updated = await prisma.$transaction(async (tx) => {
+      if (campaign && moved) {
+        const full = await lockCampaignSlot(tx, campaign, { ymd: newDate, customerId: null, excludeBookingId: id });
+        if (full) return { couponError: full };
+      }
       if (requestedAddonIds) {
         await tx.bookingAddon.deleteMany({ where: { bookingId: id } });
         if (addonOptions.length > 0) {
@@ -173,6 +196,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       });
       return result;
     });
+    if ("couponError" in updated) return NextResponse.json({ error: updated.couponError }, { status: 409 });
 
     // Refresh the branch group's today-list when the customer moved the slot
     // (time, date, or branch). No-op for non-today or already-past slots.

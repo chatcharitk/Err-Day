@@ -51,6 +51,8 @@ interface PrefillBooking {
   serviceId: string;
   serviceName: string;
   totalPrice: number;
+  /** Booked with this coupon code — CouponPicker applies it automatically. */
+  couponCode?: string | null;
 }
 
 interface MemberInfo {
@@ -835,7 +837,8 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
               </div>
             )}
             <div className="mb-3">
-              <CouponPicker phone={customer.id ? customerPhone : ""} lines={couponLines} value={coupon} onChange={setCoupon} />
+              <CouponPicker phone={customer.id ? customerPhone : ""} lines={couponLines} value={coupon} onChange={setCoupon}
+                autoCode={customer.id === prefillBooking?.customer.id ? prefillBooking?.couponCode : null} />
             </div>
             {couponSatang > 0 && (
               <div className="flex justify-between text-xs mb-1.5" style={{ color: "#C2410C" }}>

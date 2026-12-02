@@ -89,6 +89,8 @@ interface PrefillBooking {
   isMember:    boolean;
   /** Add-ons already attached to the booking (snapshot prices). */
   addons:      { addonId: string; name: string; price: number }[];
+  /** Booked with this coupon code — the coupon is applied below, not as a manual discount. */
+  couponCode?: string | null;
 }
 
 interface Props {
@@ -222,7 +224,8 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
   //   booking.totalPrice is post-discount, while the cart re-prices from the catalog
   //   (bs.price / member price). The difference is the implicit bill-level discount.
   const [discountBaht, setDiscountBaht] = useState<number>(() => {
-    if (!prefillBooking) return 0;
+    // A code booking's lower total is the coupon, which CouponPicker applies itself.
+    if (!prefillBooking || prefillBooking.couponCode) return 0;
     const bs      = branchServices.find(s => s.serviceId === prefillBooking.serviceId);
     const initPkgs = initialActivePackages ?? [];
     const hasPkg   = initPkgs.some(p => p.coversServiceIds.includes(prefillBooking.serviceId) && (p.usageLimit === 0 || (p.usagesLeft ?? 0) > 0));
@@ -1018,7 +1021,8 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
                 )}
               </div>
               <div className="mb-3">
-                <CouponPicker phone={customer.id ? customer.phone : ""} lines={couponLines} value={coupon} onChange={setCoupon} />
+                <CouponPicker phone={customer.id ? customer.phone : ""} lines={couponLines} value={coupon} onChange={setCoupon}
+                  autoCode={customer.id === prefillBooking?.customer.id ? prefillBooking?.couponCode : null} />
               </div>
               {couponSatang > 0 && (
                 <div className="flex items-center justify-between mb-1 text-xs" style={{ color: "#C2410C" }}>

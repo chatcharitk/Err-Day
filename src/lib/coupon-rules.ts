@@ -22,6 +22,8 @@ export interface CampaignTerms {
   maxDiscountSatang: number | null;
   minSpendSatang:    number;
   categories:        string[];
+  /** Non-empty = only these services (add-ons and other services don't count). */
+  serviceIds?:       string[];
 }
 
 export interface CouponLine {
@@ -46,6 +48,7 @@ export function quoteCoupon(terms: CampaignTerms, lines: CouponLine[]): CouponQu
   const eligible = lines.filter(l => {
     if (l.amountSatang <= 0) return false;
     if (l.serviceId && COUPON_EXCLUDED_SKUS.has(l.serviceId)) return false;
+    if (terms.serviceIds && terms.serviceIds.length > 0) return !!l.serviceId && terms.serviceIds.includes(l.serviceId);
     if (terms.categories.length === 0) return true;
     return !!l.category && terms.categories.includes(l.category);
   });
@@ -114,4 +117,15 @@ export const APP_USE_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 export function normalizeCode(code: unknown): string {
   return typeof code === "string" ? code.trim().toUpperCase().replace(/\s+/g, "") : "";
+}
+
+/** Every Bangkok "YYYY-MM-DD" from `from` to `to`, both inclusive (capped at 92 days). */
+export function ymdRange(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let t = Date.parse(from + "T12:00:00Z"); out.length < 92; t += 86_400_000) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    if (d > to) break;
+    out.push(d);
+  }
+  return out;
 }
