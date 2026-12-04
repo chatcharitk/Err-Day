@@ -6,6 +6,7 @@ import {
   bangkokDayNoon,
   bangkokTodayStr,
   payrollExpenseMarker,
+  HOLIDAY_OT_LABEL,
   type PayrollCalculation,
 } from "@/lib/payroll";
 import { numberIn, validDay, workMinutes } from "@/lib/finance-math";
@@ -172,6 +173,8 @@ export async function PATCH(request: Request) {
             otMode === "MANUAL"
               ? numberIn(body.otHours, "ชั่วโมง OT", 0, 24, false)
               : 0;
+          // OT วันหยุด — one extra day's pay; self-explanatory, so no reason needed.
+          const holidayOt = body.holidayOt === true;
           // Both times are required to persist an attendance row — an admin
           // can still save the rest of this form (tip, manual OT, adjustment)
           // with only clockIn filled in while the staff is still on shift;
@@ -235,6 +238,7 @@ export async function PATCH(request: Request) {
               date: noon,
               otMode,
               otHours,
+              holidayOt,
               commissionSatang,
               tipSatang,
               travelSatang,
@@ -244,6 +248,7 @@ export async function PATCH(request: Request) {
             update: {
               otMode,
               otHours,
+              holidayOt,
               commissionSatang,
               tipSatang,
               travelSatang,
@@ -291,6 +296,8 @@ export async function PATCH(request: Request) {
             otHours: current.otHours,
             otRateSatang: current.otRateSatang,
             otSatang: current.otSatang,
+            holidayOt: current.holidayOt ?? false,
+            holidaySatang: current.holidaySatang ?? 0,
             commissionSatang: current.commissionSatang,
             bookingTipSatang: current.bookingTipSatang,
             tipSatang: current.tipSatang,
@@ -301,7 +308,8 @@ export async function PATCH(request: Request) {
           };
           const components = [
             ["COMMISSION", "ค่าคอมมิชชั่น", calc.commissionSatang],
-            ["OT", "ค่า OT", calc.otSatang],
+            ["OT", "ค่า OT", calc.otSatang - (calc.holidaySatang ?? 0)],
+            ["OT", HOLIDAY_OT_LABEL, calc.holidaySatang ?? 0],
             ["TIP", "ทิป", calc.bookingTipSatang + calc.tipSatang],
             ["TRAVEL", "ค่าเดินทาง", calc.travelSatang],
             [

@@ -163,6 +163,7 @@ export default async function AttendanceLogView({
                     <p className={css.muted}>
                       {r.status === "PAID" ? "จ่ายแล้ว" : "รอจ่าย"}
                       {r.otManual ? " · กำหนดเอง" : ""}
+                      {r.holidayOt ? " · OT วันหยุด" : ""}
                     </p>
                   )}
                 </td>

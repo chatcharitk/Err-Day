@@ -155,6 +155,8 @@ export async function payrollReport(sp: URLSearchParams) {
         otHours: paid ? p.otHours : null,
         commissionSatang: commission,
         otSatang: ot,
+        /** OT วันหยุด inside otSatang (paid days). */
+        holidaySatang: paid ? (snapshot?.holidaySatang ?? 0) : 0,
         tipSatang: tip,
         travelSatang: travel,
         adjustmentSatang: adjustment,

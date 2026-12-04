@@ -17,6 +17,16 @@ export function otRatePerHourSatang(s: PayConfig): number {
 export function otPaySatang(s: PayConfig, hours: number): number {
   return Math.round(otRatePerHourSatang(s) * hours);
 }
+/**
+ * OT วันหยุด (owner's rule, 4 Dec 2026): working on one's own day off earns one
+ * extra day's pay — monthly salary ÷ 30, or one daily wage — on top of the
+ * usual OT past normal hours. 0 while no base pay is set.
+ */
+export function holidayPaySatang(s: Pick<Staff, "payType" | "baseSatang">): number {
+  if (s.baseSatang <= 0) return 0;
+  return s.payType === "DAILY_WAGE" ? s.baseSatang : Math.round(s.baseSatang / 30);
+}
+export const HOLIDAY_OT_LABEL = "OT วันหยุด (+1 แรง)";
 export function bangkokDayRange(day: string) {
   if (!validDay(day)) throw new Error("วันที่ไม่ถูกต้อง");
   return {
@@ -73,9 +83,15 @@ export interface PayrollCalculation {
    *  grace + 30-min blocks after the shift end). AUTO OT is computed from these. */
   counted?: CountedTimes | null;
   otMode: string;
+  /** OT hours past normal hours (the holiday day is not counted in hours). */
   otHours: number;
   otRateSatang: number;
+  /** All OT pay: otHours × otRateSatang, plus holidaySatang on an OT วันหยุด day. */
   otSatang: number;
+  /** Worked on their day off (absent on snapshots before 4 Dec 2026 = false). */
+  holidayOt?: boolean;
+  /** The extra day's pay for OT วันหยุด, already inside otSatang. */
+  holidaySatang?: number;
   commissionSatang: number;
   /** Sum of the day's booking tips. Older snapshots lack it (treat as 0). */
   bookingTipSatang: number;
@@ -102,6 +118,8 @@ export interface StaffPayoutRow extends PayrollCalculation {
   expenseId: string | null;
   sourceToken: string;
   revision: number;
+  /** What one OT วันหยุด day would pay this person (for the toggle preview). */
+  holidayDaySatang: number;
   shifts: string[];
   legacySnapshot: boolean;
   changedSincePaid: boolean;
@@ -294,6 +312,8 @@ export async function computeBranchDailyPayout(
         : counted == null
           ? 0
           : autoOtHours(counted.countedMinutes, s.normalWorkMinutes);
+    const holidayOt = payout?.holidayOt ?? false;
+    const holidaySatang = holidayOt ? holidayPaySatang(s) : 0;
     const calculatedCommissionSatang = details.reduce(
       (v, b) => v + b.commissionSatang,
       0,
@@ -315,7 +335,9 @@ export async function computeBranchDailyPayout(
       otMode,
       otHours: hours,
       otRateSatang: otRatePerHourSatang(s),
-      otSatang: otPaySatang(s, hours),
+      otSatang: otPaySatang(s, hours) + holidaySatang,
+      holidayOt,
+      holidaySatang,
       commissionSatang: payout?.commissionSatang ?? calculatedCommissionSatang,
       bookingTipSatang,
       tipSatang: payout?.tipSatang ?? 0,
@@ -386,6 +408,8 @@ export async function computeBranchDailyPayout(
     }
     if (hours > 0 && live.otRateSatang === 0)
       warnings.push("ยังไม่มีเรต OT — ตั้งค่าก่อนยืนยันจ่าย");
+    if (holidayOt && !paid && holidaySatang === 0)
+      warnings.push("ยังไม่ได้ตั้งเงินเดือน — OT วันหยุดเป็น ฿0 กรุณาตั้งค่าก่อนยืนยันจ่าย");
     if (
       details.some(
         (b) =>
@@ -427,6 +451,7 @@ export async function computeBranchDailyPayout(
       paidAt: payout?.paidAt?.toISOString() ?? null,
       expenseId: linkedExpense?.id ?? null,
       revision: payout?.revision ?? 0,
+      holidayDaySatang: holidayPaySatang(s),
       sourceToken,
       shifts: shifts
         .filter((a) => a.staffId === s.id)

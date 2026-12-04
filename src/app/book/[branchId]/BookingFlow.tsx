@@ -23,7 +23,7 @@ import { BOOKING_TERMS_TH, BOOKING_TERMS_EN } from "@/lib/terms";
 import { DAVINES_SPA_PROMOTION, getCurrentOrUpcomingPromotion, getPromotionServicePrice, getServicePromotion } from "@/lib/promotions";
 import type { Branch, Service, BranchService, ServiceAddon } from "@/generated/prisma/client";
 import { addonOfferedOn } from "@/lib/addon-availability";
-import { quoteCoupon } from "@/lib/coupon-rules";
+import { COUPON_EXCLUDED_SKUS, quoteCoupon } from "@/lib/coupon-rules";
 
 type BranchServiceWithService = BranchService & { service: Service };
 
@@ -414,7 +414,8 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
     selectedService?.service.endsOn ?? null);
   const addonsTotal = selectedAddonItems.reduce((sum, a) => sum + a.price, 0);
 
-  const codeOffered = !!selectedService && codeOffers.some((o) => o.serviceIds.length > 0
+  // Membership / package / voucher purchases never take a coupon (COUPON_EXCLUDED_SKUS).
+  const codeOffered = !!selectedService && !COUPON_EXCLUDED_SKUS.has(selectedService.serviceId) && codeOffers.some((o) => o.serviceIds.length > 0
     ? o.serviceIds.includes(selectedService.serviceId)
     : o.categories.length === 0 || o.categories.includes(selectedService.service.category));
   const activeCode = code && selectedService && code.forServiceId === selectedService.serviceId ? code : null;
@@ -991,10 +992,18 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
                         ? (lang === "th"
                             ? `สิทธิ์ที่เหลือ (วันละ ${activeCode.dailyLimit} คิว · ใครจองก่อนได้ก่อน) — แตะเพื่อเลือกวัน`
                             : `Places left (${activeCode.dailyLimit} a day · first come, first served) — tap a day`)
-                        : (lang === "th" ? "วันที่ใช้โค้ดได้ — แตะเพื่อเลือกวัน" : "Days this code works — tap a day")}
+                        : (lang === "th" ? "ช่วงวันที่ใช้โค้ดได้" : "When this code works")}
                     </p>
                     {activeCode.days.length === 0 ? (
                       <p className="text-xs" style={{ color: "#B52F3A" }}>{lang === "th" ? "หมดช่วงใช้โค้ดแล้ว" : "This code has ended"}</p>
+                    ) : activeCode.dailyLimit == null ? (
+                      // No daily limit: every day in the window works — the calendar below
+                      // already greys out days outside it, so no day-by-day list.
+                      <p className="text-xs" style={{ color: "#45352F" }}>
+                        {lang === "th"
+                          ? `ใช้ได้ทุกวัน ${new Date(activeCode.days[0].date + "T12:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" })} – ${new Date(activeCode.days[activeCode.days.length - 1].date + "T12:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })} — เลือกวันจากปฏิทินด้านล่าง`
+                          : `Works every day ${new Date(activeCode.days[0].date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${new Date(activeCode.days[activeCode.days.length - 1].date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} — pick a day below`}
+                      </p>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {activeCode.days.map((d) => {

@@ -17,7 +17,7 @@ export async function GET(request: Request) {
       "วันที่", "รหัสพนักงาน", "พนักงาน", "สาขา", "กะเริ่ม", "กะเลิก",
       "เข้าจริง", "ออกจริง", "ที่มาเวลา", "เวลาที่นับ เข้า", "เวลาที่นับ ออก", "นาทีที่นับ",
       "มาก่อนกะ (นาที)", "สาย (นาที)", "ออกเกินกะ (นาที)", "นับเกินกะ (นาที)", "ออกก่อนกะ (นาที)",
-      "OT (ชม.)", "OT กำหนดเอง", "สถานะจ่าย", "หมายเหตุ",
+      "OT (ชม.)", "OT กำหนดเอง", "สถานะจ่าย", "หมายเหตุ", "OT วันหยุด",
     ]];
     for (const r of data.rows) {
       const [s, e] = r.shift ? r.shift.split("–") : ["", ""];
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
         hm(r.clockIn), hm(r.clockOut), r.source ?? "",
         hm(c?.countedIn), hm(c?.countedOut), c?.countedMinutes ?? "",
         c?.earlyMinutes ?? "", c?.lateMinutes ?? "", c?.overMinutes ?? "", c?.overCountedMinutes ?? "", c?.leftEarlyMinutes ?? "",
-        r.otHours ?? "", r.otManual ? "ใช่" : "", r.status === "PAID" ? "จ่ายแล้ว" : "รอจ่าย", r.flag,
+        r.otHours ?? "", r.otManual ? "ใช่" : "", r.status === "PAID" ? "จ่ายแล้ว" : "รอจ่าย", r.flag, r.holidayOt ? "ใช่" : "",
       ]);
     }
     return new Response(csvText(rows), {

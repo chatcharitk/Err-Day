@@ -153,9 +153,10 @@ export default async function StaffPayPage({ searchParams }: { searchParams: Pro
                       </table>
                       <div className="mt-2 pt-2 space-y-1" style={{ borderTop: `1px solid ${BORDER}` }}>
                         <Line label={r.commissionManual ? "ค่าคอม / ค่ามือรวม (หัวหน้ากำหนดยอดเอง)" : "ค่าคอม / ค่ามือรวม"} v={r.commissionSatang} />
-                        {r.otHours > 0 || r.otSatang > 0
-                          ? <Line label={`OT ${r.otHours} ชม.${r.otRateSatang ? ` × ${money(r.otRateSatang)}/ชม.` : ""}`} v={r.otSatang} />
+                        {r.otHours > 0 || r.otSatang - r.holidaySatang > 0
+                          ? <Line label={`OT ${r.otHours} ชม.${r.otRateSatang ? ` × ${money(r.otRateSatang)}/ชม.` : ""}`} v={r.otSatang - r.holidaySatang} />
                           : !r.confirmed && <p style={{ color: MUTED }}>OT จะคำนวณตอนหัวหน้ายืนยันเวลาเข้า–ออก</p>}
+                        {r.holidaySatang > 0 && <Line label="OT วันหยุด (มาทำวันหยุด +1 แรง)" v={r.holidaySatang} />}
                         {r.tipSatang > 0 && <Line label="ทิปรวม" v={r.tipSatang} />}
                         {r.travelSatang > 0 && <Line label="ค่าเดินทาง" v={r.travelSatang} />}
                         {r.adjustmentSatang !== 0 && <Line label={`ปรับเพิ่ม / ลด${r.adjustmentReason ? ` (${r.adjustmentReason})` : ""}`} v={r.adjustmentSatang} />}

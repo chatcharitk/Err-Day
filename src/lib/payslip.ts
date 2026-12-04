@@ -54,12 +54,15 @@ export async function buildPayslipDraft(staffIds: string[], month: string): Prom
   const paid = payouts.filter(p => p.status === "PAID");
   const sum = (f: (p: typeof paid[number]) => number) => paid.reduce((s, p) => s + f(p), 0);
   const commission = sum(p => p.commissionSatang ?? 0);
-  const ot = sum(p => p.otSatang ?? 0);
+  // OT วันหยุด sits inside otSatang; its own line on the slip (snapshot keeps the amount).
+  const holiday = sum(p => (p.calculation as { holidaySatang?: number } | null)?.holidaySatang ?? 0);
+  const ot = sum(p => p.otSatang ?? 0) - holiday;
   const tips = sum(p => p.tipSatang + (p.bookingTipSatang ?? 0));
   const travel = sum(p => p.travelSatang);
   const adjustment = sum(p => p.adjustmentSatang);
   if (commission) lines.push({ kind: "COMMISSION", label: "ค่าคอม / ค่ามือ", amountSatang: commission });
   if (ot) lines.push({ kind: "OT", label: "ค่าล่วงเวลา (OT)", amountSatang: ot });
+  if (holiday) lines.push({ kind: "OT", label: "ค่าทำงานในวันหยุด (OT วันหยุด)", amountSatang: holiday });
   if (tips) lines.push({ kind: "TIP", label: "ทิป", amountSatang: tips });
   if (travel) lines.push({ kind: "TRAVEL", label: "ค่าเดินทาง", amountSatang: travel });
   if (adjustment) lines.push({ kind: "ADJUSTMENT", label: "ปรับเพิ่ม / ลด (รายวัน)", amountSatang: adjustment });
@@ -72,7 +75,7 @@ export async function buildPayslipDraft(staffIds: string[], month: string): Prom
 
   return {
     lines,
-    paidDailySatang: commission + ot + tips + travel + adjustment,
+    paidDailySatang: commission + ot + holiday + tips + travel + adjustment,
     pendingDays,
     salaryPayments: salary.map(e => ({ date: day(e.date), amountSatang: e.totalAmount, notes: e.notes })),
   };

@@ -293,8 +293,10 @@ function DayQuota({ days, limit, today, compact }: { days: DayRow[]; limit: numb
         จองแล้วทั้งหมด <b style={{ color: TEXT }}>{total}</b>{limit != null && <> จาก {limit * days.length}</>} · มาใช้แล้ว <b style={{ color: TEXT }}>{done}</b>
         {" · "}ยกเลิกคิว = คืนสิทธิ์ของวันนั้นอัตโนมัติ
       </p>
+      {limit == null && total === 0 && <p className="text-xs" style={{ color: MUTED }}>ยังไม่มีคิวที่จองด้วยโค้ดนี้</p>}
       <div className={compact ? "grid gap-1.5" : "grid gap-1.5 sm:grid-cols-2"}>
-        {days.map(d => {
+        {/* No daily limit (e.g. a two-month code): list only the days someone booked. */}
+        {days.filter(d => limit != null || d.bookings.length > 0).map(d => {
           const n = d.bookings.length;
           const full = limit != null && n >= limit;
           const past = d.date < today;

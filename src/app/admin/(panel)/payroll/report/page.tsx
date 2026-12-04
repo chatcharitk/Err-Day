@@ -98,6 +98,9 @@ export default async function ReportPage({
                       {d.otHours ?? "—"} ชม.
                       <br />
                       {money(d.otSatang)}
+                      {d.holidaySatang > 0 && (
+                        <p className={css.muted}>รวม OT วันหยุด {money(d.holidaySatang)}</p>
+                      )}
                     </td>
                     <td>
                       {money(d.tipSatang)}

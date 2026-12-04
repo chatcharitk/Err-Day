@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { bangkokMonthRange, CHEER_SOURCE, otRatePerHourSatang, ownCommissionSatang, type PayrollCalculation } from "@/lib/payroll";
+import { bangkokMonthRange, CHEER_SOURCE, holidayPaySatang, otRatePerHourSatang, ownCommissionSatang, type PayrollCalculation } from "@/lib/payroll";
 
 /**
  * Per-day pay breakdown for the staff portal — every job with its ค่ามือ and
@@ -30,7 +30,10 @@ export interface PayDay {
   commissionManual: boolean;
   otHours: number;
   otRateSatang: number;
+  /** All OT pay, including holidaySatang. */
   otSatang: number;
+  /** OT วันหยุด (+1 แรง) inside otSatang. */
+  holidaySatang: number;
   tipSatang: number;
   travelSatang: number;
   adjustmentSatang: number;
@@ -80,7 +83,7 @@ export async function staffPayDays(staffIds: string[], month: string): Promise<P
   const get = (date: string) => {
     let d = days.get(date);
     if (!d) {
-      d = { date, branchIds: [], confirmed: false, jobs: [], commissionSatang: 0, commissionManual: false, otHours: 0, otRateSatang: 0, otSatang: 0,
+      d = { date, branchIds: [], confirmed: false, jobs: [], commissionSatang: 0, commissionManual: false, otHours: 0, otRateSatang: 0, otSatang: 0, holidaySatang: 0,
         tipSatang: 0, travelSatang: 0, adjustmentSatang: 0, adjustmentReason: "", clockIn: null, clockOut: null };
       days.set(date, d);
     }
@@ -108,6 +111,7 @@ export async function staffPayDays(staffIds: string[], month: string): Promise<P
     if (calc?.bookings && (p.commissionSatang ?? 0) !== jobsSum) d.commissionManual = true;
     d.otHours += p.otHours;
     d.otSatang += p.otSatang ?? 0;
+    d.holidaySatang += calc?.holidaySatang ?? 0;
     d.tipSatang += p.tipSatang + (p.bookingTipSatang ?? 0);
     d.travelSatang += p.travelSatang;
     d.adjustmentSatang += p.adjustmentSatang;
@@ -160,6 +164,11 @@ export async function staffPayDays(staffIds: string[], month: string): Promise<P
       d.otHours += p.otHours;
       d.otRateSatang = otRatePerHourSatang(row);
       d.otSatang += Math.round(d.otRateSatang * p.otHours);
+    }
+    if (p.holidayOt && row) {
+      const h = holidayPaySatang(row);
+      d.holidaySatang += h;
+      d.otSatang += h;
     }
     d.tipSatang += p.tipSatang;
     d.travelSatang += p.travelSatang;

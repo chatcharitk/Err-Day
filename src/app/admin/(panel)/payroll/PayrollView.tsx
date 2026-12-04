@@ -68,6 +68,7 @@ function dayState(r: StaffPayoutRow): DayState {
   const active =
     r.shifts.length > 0 ||
     !!r.clockIn ||
+    !!r.holidayOt ||
     r.bookings.some((b) => b.status !== "CANCELLED" && b.status !== "NO_SHOW") ||
     [r.otHours, r.commissionSatang, r.bookingTipSatang, r.tipSatang, r.travelSatang, r.adjustmentSatang].some(
       (n) => n !== 0,
@@ -180,6 +181,7 @@ export default function PayrollView(props: Props) {
                   <span>{r.name}</span>
                   <span>
                     {state !== "off" && `${r.completedCount} งาน · `}
+                    {r.holidayOt && "OT วันหยุด · "}
                     <b>{DAY_STATE_LABEL[state]}</b>
                   </span>
                   <span>{money(r.totalSatang)}</span>
@@ -281,6 +283,7 @@ function DailyReview({
   const [attNotes, setAttNotes] = useState(r.attendanceNotes);
   const [mode, setMode] = useState(r.otMode);
   const [ot, setOt] = useState(String(r.otHours));
+  const [holiday, setHoliday] = useState(!!r.holidayOt);
   const [commissionMode, setCommissionMode] = useState(
     r.commissionOverridden ? "MANUAL" : "AUTO",
   );
@@ -326,7 +329,10 @@ function DailyReview({
       : counted == null
         ? 0
         : autoOtHours(counted.countedMinutes, r.normalWorkMinutes);
-  const otPay = paid ? r.otSatang : Math.round(effectiveHours * r.otRateSatang);
+  // OT วันหยุด is a flat extra day's pay, kept apart from the hourly OT on screen
+  // (paid rows store it inside otSatang).
+  const holidayPay = paid ? (r.holidaySatang ?? 0) : holiday ? r.holidayDaySatang : 0;
+  const otPay = paid ? r.otSatang - holidayPay : Math.round(effectiveHours * r.otRateSatang);
   const commissionPay = paid
     ? r.commissionSatang
     : commissionMode === "MANUAL"
@@ -338,7 +344,7 @@ function DailyReview({
     ? r.adjustmentSatang
     : Math.round(Number(adjustment) * 100);
   const total =
-    commissionPay + otPay + r.bookingTipSatang + tipPay + travelPay + adjPay;
+    commissionPay + otPay + holidayPay + r.bookingTipSatang + tipPay + travelPay + adjPay;
   const invalid =
     !Number.isFinite(total) ||
     total < 0 ||
@@ -367,6 +373,7 @@ function DailyReview({
           attendanceNotes: attNotes,
           otMode: mode,
           otHours: Number(ot),
+          holidayOt: holiday,
           commissionSatang:
             commissionMode === "MANUAL"
               ? Math.round(Number(commission) * 100)
@@ -472,6 +479,7 @@ function DailyReview({
           </>
         )}{" "}
         · OT {mode === "MANUAL" && !paid ? "กำหนดเอง" : `${effectiveHours} ชม.`}
+        {(paid ? !!r.holidayOt : holiday) && " + OT วันหยุด (+1 แรง)"}
       </p>
       {counted && countedNotes(counted).length > 0 && (
         <p className={css.muted}>{countedNotes(counted).join(" · ")}</p>
@@ -532,6 +540,20 @@ function DailyReview({
         disabled={paid || busy}
         style={{ border: 0, padding: 0, margin: 0 }}
       >
+        <div className={css.toolbar} style={{ alignItems: "center", marginBottom: 12 }}>
+          <button
+            type="button"
+            aria-pressed={paid ? !!r.holidayOt : holiday}
+            onClick={() => setHoliday(!holiday)}
+          >
+            {(paid ? r.holidayOt : holiday) ? "✓ OT วันหยุด" : "+ บันทึก OT วันหยุด"}
+          </button>
+          <span className={css.muted}>
+            มาทำงานในวันหยุดของตัวเอง → เพิ่ม 1 แรง (
+            {r.payType === "DAILY_WAGE" ? "ค่าแรง 1 วัน" : "เงินเดือน ÷ 30"} ={" "}
+            {money(r.holidayDaySatang)}) และยังได้ OT ชั่วโมงที่เกินตามปกติ
+          </span>
+        </div>
         <div className={css.fields}>
           <label>
             วิธีคิดค่าคอม
@@ -636,6 +658,12 @@ function DailyReview({
               </td>
               <td>{money(otPay)}</td>
             </tr>
+            {holidayPay > 0 || (!paid && holiday) ? (
+              <tr>
+                <td>OT วันหยุด (+1 แรง)</td>
+                <td>{money(holidayPay)}</td>
+              </tr>
+            ) : null}
             {r.bookingTipSatang > 0 && (
               <tr>
                 <td>ทิปจากบุ๊กกิ้ง</td>

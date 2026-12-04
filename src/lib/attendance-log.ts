@@ -23,6 +23,8 @@ export interface AttendanceLogRow {
   counted: CountedTimes | null;
   otHours: number | null;
   otManual: boolean;
+  /** OT วันหยุด (+1 แรง) recorded for the day. */
+  holidayOt: boolean;
   status: "PAID" | "PENDING";
   /** Problem with the day's record, if any. */
   flag: "" | "ไม่ได้ลงเวลา" | "ลืมสแกนออก" | "กำลังทำงาน" | "ไม่มีกะ";
@@ -126,6 +128,7 @@ export async function attendanceLog(sp: URLSearchParams) {
       clockIn, clockOut,
       source: att ? (att.confirmedBy === "QR" ? "QR" : att.confirmedBy) : openIn ? "QR" : null,
       counted, otHours, otManual,
+      holidayOt: paid ? !!snap?.holidayOt : !!payout?.holidayOt,
       status: paid ? "PAID" : "PENDING",
       flag,
     });

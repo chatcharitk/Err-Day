@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { bangkokTodayKey } from "@/lib/member-pricing";
-import { couponDate, normalizeCode, ymdOf, ymdRange } from "@/lib/coupon-rules";
+import { COUPON_EXCLUDED_SKUS, couponDate, normalizeCode, ymdOf, ymdRange } from "@/lib/coupon-rules";
 import type { CouponCampaign, Prisma } from "@/generated/prisma/client";
 
 /**
@@ -40,7 +40,9 @@ export function bookingRuleProblem(
   const covered = c.serviceIds.length > 0
     ? c.serviceIds.includes(a.serviceId)
     : c.categories.length === 0 || (!!a.category && c.categories.includes(a.category));
-  if (!covered) return "โค้ดนี้ใช้กับบริการที่เลือกไม่ได้";
+  // Membership / package / voucher purchases never take a coupon — booking one with
+  // the code would use up the customer's one right for ฿0 off.
+  if (!covered || COUPON_EXCLUDED_SKUS.has(a.serviceId)) return "โค้ดนี้ใช้กับบริการที่เลือกไม่ได้";
   if (ymdOf(c.validUntil) < bangkokTodayKey()) return "โค้ดนี้หมดอายุแล้ว";
   if (a.ymd && (a.ymd < ymdOf(c.validFrom) || a.ymd > ymdOf(c.validUntil))) {
     return `โค้ดนี้ใช้ได้เฉพาะวันที่ ${couponDate(c.validFrom)} – ${couponDate(c.validUntil)}`;

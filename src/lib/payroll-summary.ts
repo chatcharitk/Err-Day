@@ -41,10 +41,12 @@ export function buildDailySummary(branchName: string, ymd: string, rows: StaffPa
     const total = r.commissionSatang + r.otSatang + tip + r.travelSatang + r.adjustmentSatang;
     if (total <= 0 && r.otHours <= 0) continue; // nothing to pay on top of base
     sum += total;
+    const holiday = r.holidaySatang ?? 0, otHourPay = r.otSatang - holiday;
     const lines = [
       `👤 ${r.name}`,
       `คอม: ${r.commissionSatang > 0 ? baht(r.commissionSatang) : "-"}`,
-      `OT: ${r.otHours > 0 ? `${otLabel(r)}${r.otSatang > 0 ? ` ${baht(r.otSatang)}` : ""}` : "-"}`,
+      `OT: ${r.otHours > 0 ? `${otLabel(r)}${otHourPay > 0 ? ` ${baht(otHourPay)}` : ""}` : "-"}`,
+      ...(holiday > 0 ? [`OT วันหยุด (+1 แรง): ${baht(holiday)}`] : []),
       `ทิป: ${tip > 0 ? baht(tip) : "-"}`,
     ];
     if (r.travelSatang > 0) lines.push(`เดินทาง: ${baht(r.travelSatang)}`);

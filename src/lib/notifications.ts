@@ -1162,7 +1162,9 @@ export async function sendOwnerPayrollSummary(): Promise<{ status: string; total
     grand += branchTotal;
     const lines = rows.map(r => {
       const parts = [`ค่ามือ ${baht(r.commissionSatang)}`];
-      if (r.otSatang > 0) parts.push(`OT ${baht(r.otSatang)} (${r.otHours} ชม.)`);
+      const holiday = r.holidaySatang ?? 0;
+      if (r.otSatang - holiday > 0) parts.push(`OT ${baht(r.otSatang - holiday)} (${r.otHours} ชม.)`);
+      if (holiday > 0) parts.push(`OT วันหยุด ${baht(holiday)}`);
       return `• ${r.name}: ${baht(r.totalSatang)}  (${parts.join(" + ")})`;
     });
     sections.push(`📍 ${b.name.replace(/^err\.day\s*/i, "")} — ${baht(branchTotal)}\n${lines.join("\n")}`);
