@@ -11,6 +11,7 @@ import BrandLogo from "@/components/BrandLogo";
 import NotificationBell from "@/components/NotificationBell";
 import StaffRoster, { type RosterStaff } from "./StaffRoster";
 import { branchShortName } from "@/lib/branch-display";
+import CouponBadge, { type BookingCoupon } from "@/components/CouponBadge";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -51,6 +52,8 @@ interface BookingRow {
   cheeredBy:         string[];
   /** Paid a membership in advance that still has to be switched on. */
   heldMembership:    boolean;
+  /** Special code this booking uses (FREEFLOW, JINNIE100 …). */
+  coupon:            BookingCoupon | null;
   addonCount:        number;
   memberStatus:      "active" | "pending" | "expired" | null;
   memberExpiresAt:   string | null;
@@ -526,6 +529,7 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
                               📣 เชียร์ · {b.cheeredBy.join(", ")}
                             </span>
                           )}
+                          {b.coupon && <CouponBadge coupon={b.coupon} />}
                           {b.heldMembership && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0" style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #F59E0B" }}>🎟 สมาชิกจ่ายแล้ว · รอเปิด</span>
                           )}

@@ -86,6 +86,8 @@ export interface DeskBooking {
   /** Paid a membership in advance that has not been switched on yet — the
    *  desk tells staff to get it activated before the customer pays. */
   heldMembership:   boolean;
+  /** Special code this booking uses (FREEFLOW, JINNIE100 …). */
+  coupon:           { code: string; name: string } | null;
   serviceName:      string;
   serviceId:        string;
   notes:            string | null;
@@ -237,6 +239,7 @@ export async function loadDeskBoard(branchId: string): Promise<DeskBoardData> {
         },
         staff:    { select: { id: true, name: true } },
         serviceId: true,
+        couponCampaign: { select: { code: true, name: true } },
         cheers:   { select: { id: true, serviceId: true, staffId: true, amountSatang: true, service: { select: { name: true, nameTh: true } }, staff: { select: { name: true } } } },
       },
     }),
@@ -285,6 +288,7 @@ export async function loadDeskBoard(branchId: string): Promise<DeskBoardData> {
       isWalkin:         walkin,
       memberStatus:     walkin ? "none" : fiveVisitPackage ? "active" : membershipStatus,
       heldMembership:   !walkin && held.has(b.customerId),
+      coupon:           b.couponCampaign,
       fiveVisitPackageUsesLeft: walkin ? null : fiveVisitPackageUsesLeft,
       serviceName:      b.service.nameTh || b.service.name,
       serviceId:        b.serviceId,

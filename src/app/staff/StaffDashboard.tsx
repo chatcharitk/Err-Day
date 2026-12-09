@@ -7,6 +7,7 @@ import { LogOut, Calendar as CalendarIcon, CalendarRange, Clock, Sparkles, Searc
 import StaffNav from "./StaffNav";
 import type { CurrentStaff } from "@/lib/staff-auth";
 import { customerLabel } from "@/lib/customer-name";
+import CouponBadge, { type BookingCoupon } from "@/components/CouponBadge";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -34,6 +35,7 @@ interface Booking {
   inService?:       boolean;  // checked in, not finished yet
   cheeredBy?:       string[]; // ค่าเชียร์ credited on this booking
   heldMembership?:  boolean;  // paid a membership in advance, not switched on yet
+  coupon?:          BookingCoupon | null; // special code (FREEFLOW, JINNIE100 …)
 }
 interface Shift { date: string; startTime: string; endTime: string; branchName: string | null }
 interface CheerDue {
@@ -334,6 +336,7 @@ function BookingRow({ b, dim = false, compact = false, showBranch = false }: { b
               📣 {b.cheeredBy.join(", ")}
             </span>
           )}
+          {b.coupon && <CouponBadge coupon={b.coupon} size="xs" />}
           {b.heldMembership && (
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0"
               style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #F59E0B" }}>

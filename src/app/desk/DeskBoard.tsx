@@ -9,6 +9,7 @@ import {
 import ClockPanel from "./ClockPanel";
 import type { DeskBooking } from "@/lib/desk";
 import { customerLabel } from "@/lib/customer-name";
+import CouponBadge from "@/components/CouponBadge";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -402,6 +403,7 @@ function CustomerLine({ b }: { b: DeskBooking }) {
             ไม่ใช่สมาชิก
           </span>
         )}
+        {b.coupon && <> <CouponBadge coupon={b.coupon} size="lg" /></>}
       </p>
       {b.heldMembership && (
         <p className="mt-1.5 text-sm font-bold px-2.5 py-1.5 rounded-lg"

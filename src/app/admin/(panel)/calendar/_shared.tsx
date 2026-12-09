@@ -1,6 +1,7 @@
 "use client";
 
 import type { HeldMembership } from "@/lib/membership-held";
+import type { BookingCoupon } from "@/components/CouponBadge";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -18,6 +19,8 @@ export interface BookingItem {
   id: string;
   /** Paid-in-advance membership waiting to be switched on. */
   heldMembership?: HeldMembership | null;
+  /** Special code this booking uses (FREEFLOW, JINNIE100 …). */
+  coupon?: BookingCoupon | null;
   date: string;
   startTime: string;
   endTime: string;

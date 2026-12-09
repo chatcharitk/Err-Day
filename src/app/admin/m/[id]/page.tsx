@@ -38,6 +38,7 @@ export default async function MobileBookingDetailPage({
       createdAt:  true,
       completedAt: true,
       activatesMembership: true,
+      couponCampaign: { select: { code: true, name: true } },
       // The actual issued sales receipt — distinct from receiptUrl above,
       // which is a customer-uploaded payment slip image.
       receipts: { where: { voidedAt: null }, take: 1, select: { number: true, publicToken: true } },
@@ -87,8 +88,11 @@ export default async function MobileBookingDetailPage({
   //   - NOT eligible but the saved price is exactly the member total (a stale
   //     member price, e.g. the membership expired before the visit) → restore
   //     the regular total.
+  // A booking made with a code (FREEFLOW, JINNIE100 …) already has the discount
+  // taken off, so it never matches these totals — leave it alone, or a ฿890
+  // JINNIE100 PJOLI could be "restored" to ฿990. POS applies the code at checkout.
   let effectiveTotalPrice = booking.totalPrice;
-  if ((booking.status === "PENDING" || booking.status === "CONFIRMED" || booking.status === "COMPLETED") && !booking.paidAt) {
+  if ((booking.status === "PENDING" || booking.status === "CONFIRMED" || booking.status === "COMPLETED") && !booking.paidAt && !booking.couponCampaign) {
     const bs = branchServices.find((s) => s.id === booking.serviceId);
     if (bs) {
       const rate = serviceMemberRate({
@@ -140,6 +144,7 @@ export default async function MobileBookingDetailPage({
     completedAt:  booking.completedAt ? booking.completedAt.toISOString() : null,
     activatesMembership: booking.activatesMembership,
     heldMembership: held.get(booking.customerId) ?? null,
+    coupon:       booking.couponCampaign,
     receipt: booking.receipts[0]
       ? { number: booking.receipts[0].number, publicToken: booking.receipts[0].publicToken }
       : null,

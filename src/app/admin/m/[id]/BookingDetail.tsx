@@ -16,6 +16,7 @@ import MultiImageUpload from "@/components/MultiImageUpload";
 import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch";
 import { resolveServicePrice } from "@/lib/promotions";
 import { customerLabel } from "@/lib/customer-name";
+import CouponBadge, { type BookingCoupon } from "@/components/CouponBadge";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -55,6 +56,8 @@ interface Booking {
   activatesMembership: boolean;
   /** Paid-in-advance membership waiting to be switched on (see lib/membership-held). */
   heldMembership: HeldMembership | null;
+  /** Special code this booking uses (FREEFLOW, JINNIE100 …). */
+  coupon:        BookingCoupon | null;
   /** The issued sales receipt (Receipt model) — distinct from receiptUrl
    *  above, which is a customer-uploaded payment slip image. */
   receipt:       { number: string; publicToken: string } | null;
@@ -435,6 +438,13 @@ export default function BookingDetail({ booking: initial, branchServices, branch
       {err && (
         <div className="mx-4 mt-3 p-3 rounded-xl flex items-center gap-2 text-xs" style={{ background: "#FEF2F2", color: "#991b1b" }}>
           <AlertCircle size={14} /> {err}
+        </div>
+      )}
+
+      {b.coupon && (
+        <div className="mx-4 mt-3 px-3 py-2 rounded-xl flex items-center gap-2 text-xs" style={{ background: "#F5F3FF", color: "#5B21B6" }}>
+          <CouponBadge coupon={b.coupon} size="md" />
+          <span className="truncate">ใช้สิทธิ์พิเศษ · {b.coupon.name}</span>
         </div>
       )}
 

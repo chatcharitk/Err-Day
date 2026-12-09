@@ -56,6 +56,7 @@ export default async function StaffHome() {
         checkedInAt: true,
         customerId: true,
         cheers:     { select: { staff: { select: { name: true } } } },
+        couponCampaign: { select: { code: true, name: true } },
         service:    { select: { name: true, nameTh: true } },
         customer:   { select: { name: true, phone: true, nickname: true } },
         staff:      { select: { id: true, name: true } },
@@ -100,6 +101,7 @@ export default async function StaffHome() {
       inService:        !!b.checkedInAt && b.status !== "COMPLETED",
       cheeredBy:        [...new Set(b.cheers.map(c => c.staff.name))],
       heldMembership:   held.has(b.customerId),
+      coupon:           b.couponCampaign,
     })),
     shifts: visibleShifts.map(s => ({
       date:      ymd(s.date),

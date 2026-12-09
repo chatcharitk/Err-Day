@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { customerLabel } from "@/lib/customer-name";
+import CouponBadge, { type BookingCoupon } from "@/components/CouponBadge";
 import LinePushButton from "@/components/admin/LinePushButton";
 
 // Modals are lazy-loaded — only fetched when the user actually opens one.
@@ -43,6 +44,8 @@ interface BookingItem {
   activatesMembership: boolean;
   /** Paid-in-advance membership waiting to be switched on. */
   heldMembership?: HeldMembership | null;
+  /** Special code this booking uses (FREEFLOW, JINNIE100 …). */
+  coupon?: BookingCoupon | null;
   serviceId: string;
   service: { name: string; nameTh: string; category: string };
   customer: { id: string; name: string; nickname: string | null; phone: string };
@@ -370,7 +373,10 @@ function VerticalGantt({
                       <div className="font-semibold truncate">
                         {customerLabel(b.customer)}
                       </div>
-                      <div className="opacity-70 truncate">{b.startTime}</div>
+                      <div className="truncate">
+                        <span className="opacity-70">{b.startTime}</span>
+                        {b.coupon && <> <CouponBadge coupon={b.coupon} size="xs" /></>}
+                      </div>
                       {height > 44 && (
                         <div className="opacity-60 truncate text-[10px]">
                           {b.service.nameTh || b.service.name}
@@ -502,6 +508,7 @@ function HorizontalGantt({
                           {customerLabel(b.customer)}
                         </span>
                         <span className="opacity-70 ml-1">{b.startTime}</span>
+                        {b.coupon && <> <CouponBadge coupon={b.coupon} size="xs" /></>}
                       </div>
                     </div>
                   );
@@ -565,6 +572,7 @@ function ListView({ weekBookings, onClickBooking }: {
                     <div className="flex-1 min-w-0">
                       <div className={`font-semibold text-sm truncate ${c.text}`}>
                         {customerLabel(b.customer)}
+                        {b.coupon && <> <CouponBadge coupon={b.coupon} /></>}
                       </div>
                       <div className="text-xs text-gray-500 truncate">
                         {b.service.nameTh || b.service.name} · {b.customer.phone}

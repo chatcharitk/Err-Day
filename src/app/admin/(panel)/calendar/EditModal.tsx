@@ -1,6 +1,7 @@
 "use client";
 
 import HeldMembershipBanner from "@/components/admin/HeldMembershipBanner";
+import CouponBadge from "@/components/CouponBadge";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useEffect } from "react";
@@ -256,6 +257,12 @@ export default function EditModal({
           </div>
         </div>
         <div className="p-5 space-y-4 overflow-y-auto">
+          {booking.coupon && (
+            <div className="px-3 py-2 rounded-xl flex items-center gap-2 text-xs" style={{ background: "#F5F3FF", color: "#5B21B6" }}>
+              <CouponBadge coupon={booking.coupon} size="md" />
+              <span>ลูกค้าใช้สิทธิ์พิเศษ · {booking.coupon.name}</span>
+            </div>
+          )}
           {booking.heldMembership && (
             <HeldMembershipBanner customerId={booking.customer.id} held={booking.heldMembership} onActivated={onSaved} />
           )}
