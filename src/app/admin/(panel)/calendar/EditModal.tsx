@@ -1,7 +1,7 @@
 "use client";
 
 import HeldMembershipBanner from "@/components/admin/HeldMembershipBanner";
-import CouponBadge from "@/components/CouponBadge";
+import BookingCouponControl from "@/components/admin/BookingCouponControl";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useEffect } from "react";
@@ -61,6 +61,7 @@ export default function EditModal({
   const [currentStatus,   setCurrentStatus]   = useState(booking.status);
   const [statusError,     setStatusError]     = useState("");
   const [paidAt,          setPaidAt]          = useState(booking.paidAt);
+  const [coupon,          setCoupon]          = useState(booking.coupon ?? null);
 
   function toggleExtraStaff(id: string) {
     setExtraStaffIds(prev =>
@@ -257,12 +258,11 @@ export default function EditModal({
           </div>
         </div>
         <div className="p-5 space-y-4 overflow-y-auto">
-          {booking.coupon && (
-            <div className="px-3 py-2 rounded-xl flex items-center gap-2 text-xs" style={{ background: "#F5F3FF", color: "#5B21B6" }}>
-              <CouponBadge coupon={booking.coupon} size="md" />
-              <span>ลูกค้าใช้สิทธิ์พิเศษ · {booking.coupon.name}</span>
-            </div>
-          )}
+          {/* The code's discount lands in the saved price + staff note — keep this
+              form's copies in step, or "บันทึก" below would write the old ones back. */}
+          <BookingCouponControl bookingId={booking.id} coupon={coupon}
+            canEdit={!paidAt && currentStatus !== "CANCELLED"}
+            onChange={c => { setCoupon(c.coupon); setPrice(c.totalPrice); setInternalNotes(c.internalNotes ?? ""); onSaved(); }} />
           {booking.heldMembership && (
             <HeldMembershipBanner customerId={booking.customer.id} held={booking.heldMembership} onActivated={onSaved} />
           )}

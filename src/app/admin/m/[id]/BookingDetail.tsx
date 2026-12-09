@@ -16,7 +16,8 @@ import MultiImageUpload from "@/components/MultiImageUpload";
 import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch";
 import { resolveServicePrice } from "@/lib/promotions";
 import { customerLabel } from "@/lib/customer-name";
-import CouponBadge, { type BookingCoupon } from "@/components/CouponBadge";
+import type { BookingCoupon } from "@/components/CouponBadge";
+import BookingCouponControl from "@/components/admin/BookingCouponControl";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -441,12 +442,14 @@ export default function BookingDetail({ booking: initial, branchServices, branch
         </div>
       )}
 
-      {b.coupon && (
-        <div className="mx-4 mt-3 px-3 py-2 rounded-xl flex items-center gap-2 text-xs" style={{ background: "#F5F3FF", color: "#5B21B6" }}>
-          <CouponBadge coupon={b.coupon} size="md" />
-          <span className="truncate">ใช้สิทธิ์พิเศษ · {b.coupon.name}</span>
-        </div>
-      )}
+      <div className="mx-4 mt-3">
+        <BookingCouponControl bookingId={b.id} coupon={b.coupon}
+          canEdit={!b.paidAt && b.status !== "CANCELLED"}
+          onChange={c => {
+            setB(x => ({ ...x, coupon: c.coupon, totalPrice: c.totalPrice, internalNotes: c.internalNotes }));
+            setInternalNotesDraft(c.internalNotes ?? "");
+          }} />
+      </div>
 
       {b.heldMembership && (
         <div className="mx-4 mt-3">

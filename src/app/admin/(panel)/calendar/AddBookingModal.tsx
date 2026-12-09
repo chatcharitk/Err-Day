@@ -1,6 +1,7 @@
 "use client";
 
 import DiscountAmountInput from "@/components/DiscountAmountInput";
+import CouponCodeField from "@/components/admin/CouponCodeField";
 import { branchHoursOn } from "@/lib/branch-hours";
 import { useState, useEffect, useMemo } from "react";
 import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch";
@@ -38,6 +39,7 @@ export default function AddBookingModal({
   const [isMember,         setIsMember]         = useState(false);
   const [memberLoading,    setMemberLoading]    = useState(false);
   const [checkoutNow,      setCheckoutNow]      = useState(false); // create already-completed
+  const [couponCode,       setCouponCode]       = useState("");    // special code the customer has
 
   function toggleExtraStaff(id: string) {
     setExtraStaffIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -127,6 +129,14 @@ export default function AddBookingModal({
       setError("กรุณากรอกค่าทิปเป็นจำนวนตั้งแต่ 0 ขึ้นไป");
       return;
     }
+    if (couponCode && isWalkin) {
+      setError("โค้ดผูกกับลูกค้า 1 คน 1 สิทธิ์ — กรอกชื่อและเบอร์ลูกค้า (ไม่ใช่ Walk-in)");
+      return;
+    }
+    if (couponCode && checkoutNow) {
+      setError("คิวที่ใช้โค้ดต้องคิดเงินที่ POS — เอาเครื่องหมาย \"เช็คเอาท์เลย\" ออกก่อน");
+      return;
+    }
     // Wait for the membership check so a member is never saved at full price.
     if (memberLoading) { setError("กำลังตรวจสอบสถานะสมาชิก กรุณารอสักครู่"); return; }
     setSaving(true);
@@ -153,6 +163,7 @@ export default function AddBookingModal({
         isWalkin,
         skipConflictCheck: true,
         ...(checkoutNow ? { status: "COMPLETED" } : {}),
+        ...(couponCode ? { couponCode } : {}),
       }),
     });
     setSaving(false);
@@ -330,6 +341,8 @@ export default function AddBookingModal({
                 ))}
               </div>
             </div>
+            <CouponCodeField branchId={branchId} serviceId={serviceId} date={date}
+              value={couponCode} onChange={setCouponCode} />
             {selectedSvc && (
               <div>
                 <label className="text-[10px] uppercase tracking-widest text-[#A08070] block mb-1.5">ส่วนลด (บาท หรือ %)</label>
@@ -395,7 +408,7 @@ export default function AddBookingModal({
                 : memberLoading ? "กำลังตรวจสอบสมาชิก..."
                 : checkoutNow
                   ? `✓ บันทึก + เช็คเอาท์${selectedSvc ? ` · ${formatPrice(finalPrice)}` : ""}`
-                  : `✓ บันทึกการจอง${selectedSvc ? ` · ${formatPrice(finalPrice)}` : ""}`}
+                  : `✓ บันทึกการจอง${selectedSvc ? ` · ${formatPrice(finalPrice)}${couponCode ? " (ก่อนหักโค้ด)" : ""}` : ""}`}
             </button>
           </div>
         </form>

@@ -119,6 +119,14 @@ export async function POST(request: Request) {
         ? "ไม่พบโค้ดนี้"
         : bookingRuleProblem(campaign, { branchId, serviceId, category: serviceCommission?.category ?? null, ymd: String(date) });
       if (problem) return NextResponse.json({ error: problem, coupon: true }, { status: 409 });
+      // Staff entering a code for a customer: the code is one right per person, and
+      // POS is what uses it up — so no anonymous walk-in, no "create + checkout now".
+      if (isWalkin) {
+        return NextResponse.json({ error: "โค้ดผูกกับลูกค้า 1 คน 1 สิทธิ์ — กรอกชื่อและเบอร์ลูกค้า (ไม่ใช่ Walk-in)", coupon: true }, { status: 409 });
+      }
+      if (reqStatus === "COMPLETED") {
+        return NextResponse.json({ error: "คิวที่ใช้โค้ดต้องคิดเงินที่ POS — บันทึกคิวก่อน แล้วค่อยคิดเงิน", coupon: true }, { status: 409 });
+      }
     }
     const defaultCommissionSatang =
       (serviceCommission?.commissionSatang ?? 0)

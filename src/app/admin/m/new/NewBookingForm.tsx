@@ -1,6 +1,7 @@
 "use client";
 
 import DiscountAmountInput from "@/components/DiscountAmountInput";
+import CouponCodeField from "@/components/admin/CouponCodeField";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -107,6 +108,7 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [discountBaht, setDiscountBaht] = useState(0); // discount in baht (display units)
   const [notes, setNotes] = useState("");
+  const [couponCode, setCouponCode] = useState(""); // special code the customer has (FREEFLOW …)
 
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState("");
@@ -243,6 +245,12 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
 
   const handleSubmit = async () => {
     if (!service || !canSubmit) return;
+    if (couponCode && isWalkin && !(name.trim() && phone.trim())) {
+      setErr("โค้ดผูกกับลูกค้า 1 คน 1 สิทธิ์ — กรอกชื่อและเบอร์ลูกค้า"); return;
+    }
+    if (couponCode && checkoutNow) {
+      setErr("คิวที่ใช้โค้ดต้องคิดเงินที่ POS — ปิด \"เช็คเอาท์เลย\" ก่อน"); return;
+    }
     setErr(""); setSubmitting(true);
     try {
       const endTime = addMinutes(time, service.duration);
@@ -270,6 +278,7 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
           isWalkin:      isWalkin && !(name.trim() && phone.trim()),
           skipConflictCheck: true,
           ...(checkoutNow ? { status: "COMPLETED" } : {}),
+          ...(couponCode ? { couponCode } : {}),
         }),
       });
       const data = await res.json();
@@ -716,6 +725,12 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
         </div>
       </section>
 
+      {/* Special code the customer has — checked + applied by POST /api/bookings */}
+      <section className="px-4 pt-5">
+        <CouponCodeField branchId={branchId} serviceId={serviceId} date={date}
+          value={couponCode} onChange={setCouponCode} />
+      </section>
+
       {/* Discount */}
       {service && (
         <section className="px-4 pt-5">
@@ -779,7 +794,7 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
           {submitting ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
           {submitting ? "กำลังบันทึก..." : checkoutNow
             ? `บันทึก + เช็คเอาท์${service ? ` · ${formatPrice(finalPrice)}` : ""}`
-            : `บันทึกการจอง${service ? ` · ${formatPrice(finalPrice)}` : ""}`}
+            : `บันทึกการจอง${service ? ` · ${formatPrice(finalPrice)}${couponCode ? " (ก่อนหักโค้ด)" : ""}` : ""}`}
         </button>
       </div>
     </main>
