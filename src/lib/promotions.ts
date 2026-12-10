@@ -49,9 +49,74 @@ export const PJOLI_1111_PROMOTION = {
   labelEn: "11.11 promo",
 } as const satisfies ServicePromotion;
 
+/** 12.12 — PJOLI Treatment for appointments 10–13 Dec 2026 (list ฿990 / member ฿890). */
+export const PJOLI_1212_PROMOTION = {
+  serviceId: PJOLI_TREATMENT_SERVICE_ID,
+  startsOn: "2026-12-10",
+  endsOn: "2026-12-13",
+  regularPrice: 81_200,
+  memberPrice: 71_200,
+  labelTh: "โปร 12.12 · 10–13 ธ.ค. 2569",
+  labelEn: "12.12 promo · 10–13 Dec 2026",
+} as const satisfies ServicePromotion;
+
+/** Energizing shampoo + Let It Go Circle mask + cooling gel eye mask (list ฿1,080 / member ฿900). */
+export const ENERGIZING_CIRCLE_SERVICE_ID = "svc-energizing-circle";
+
+/** Winter promo for appointments 10–31 Dec 2026. */
+export const ENERGIZING_CIRCLE_PROMOTION = {
+  serviceId: ENERGIZING_CIRCLE_SERVICE_ID,
+  startsOn: "2026-12-10",
+  endsOn: "2026-12-31",
+  regularPrice: 90_000,
+  memberPrice: 75_000,
+  labelTh: "โปรหนาว · 10–31 ธ.ค. 2569",
+  labelEn: "Winter promo · 10–31 Dec 2026",
+} as const satisfies ServicePromotion;
+
 export const PROMOTIONS: readonly ServicePromotion[] = [
   DAVINES_SPA_PROMOTION,
   PJOLI_1111_PROMOTION,
+  PJOLI_1212_PROMOTION,
+  ENERGIZING_CIRCLE_PROMOTION,
+];
+
+/**
+ * Promotions that get a highlighted card at the top of the online booking page
+ * (the card is the one place to pick that service while the campaign runs).
+ * Shown until the promotion's last day, in this order. Copy is bilingual;
+ * `\n` in a title is a line break. To advertise a new promotion, add its
+ * PROMOTIONS entry above and a card here.
+ */
+export interface PromoCampaignCard {
+  promotion: ServicePromotion;
+  badgeTh: string;  badgeEn: string;
+  titleTh: string;  titleEn: string;
+  subTh?: string;   subEn?: string;
+  noteTh: string;   noteEn: string;
+}
+
+export const PROMO_CAMPAIGNS: readonly PromoCampaignCard[] = [
+  {
+    promotion: PJOLI_1212_PROMOTION,
+    badgeTh: "โปร 12.12 · 10–13 ธันวาคม 2569",
+    badgeEn: "12.12 promo · 10–13 December 2026",
+    titleTh: "PJOLI Treatment",
+    titleEn: "PJOLI Treatment",
+    noteTh: "ใช้สิทธิ์ได้เฉพาะคิววันที่ 10–13 ธันวาคม",
+    noteEn: "Valid for appointments on 10–13 December only",
+  },
+  {
+    promotion: ENERGIZING_CIRCLE_PROMOTION,
+    badgeTh: "โปรหนาว · 10–31 ธันวาคม 2569",
+    badgeEn: "Winter promo · 10–31 December 2026",
+    titleTh: "Energizing +\nLet It Go Circle",
+    titleEn: "Energizing +\nLet It Go Circle",
+    subTh: "พร้อมเจลเย็นปิดตา",
+    subEn: "with a cooling gel eye mask",
+    noteTh: "ใช้สิทธิ์ได้เฉพาะคิววันที่ 10–31 ธันวาคม",
+    noteEn: "Valid for appointments on 10–31 December only",
+  },
 ];
 
 function toDateKey(value: Date | string): string {

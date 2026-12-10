@@ -20,7 +20,7 @@ import { useLang } from "@/components/LanguageProvider";
 import { HalloweenStrip } from "@/components/HalloweenDecor";
 import TermsConsentBlock from "@/components/TermsConsentBlock";
 import { BOOKING_TERMS_TH, BOOKING_TERMS_EN } from "@/lib/terms";
-import { DAVINES_SPA_PROMOTION, getCurrentOrUpcomingPromotion, getPromotionServicePrice, getServicePromotion } from "@/lib/promotions";
+import { PROMO_CAMPAIGNS, getCurrentOrUpcomingPromotion, getPromotionServicePrice, getServicePromotion } from "@/lib/promotions";
 import type { Branch, Service, BranchService, ServiceAddon } from "@/generated/prisma/client";
 import { addonOfferedOn } from "@/lib/addon-availability";
 import { COUPON_EXCLUDED_SKUS, quoteCoupon } from "@/lib/coupon-rules";
@@ -328,14 +328,19 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
       .catch(() => {});
   }, [liff.profile]);
 
-  const promoService = branchServices.find((bs) => bs.serviceId === DAVINES_SPA_PROMOTION.serviceId);
   const todayKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(new Date().getDate()).padStart(2, "0")}`;
-  const showPromotion = !!promoService && todayKey <= DAVINES_SPA_PROMOTION.endsOn;
-  // While the campaign is shown, its own campaign card is the single place to
-  // select this service. Keeping the catalogue row as well makes it look like
-  // two separate services and is confusing on a phone.
-  const visibleBranchServices = showPromotion
-    ? branchServices.filter((bs) => bs.serviceId !== DAVINES_SPA_PROMOTION.serviceId)
+  // Campaign cards (lib/promotions.ts PROMO_CAMPAIGNS) for promotions running or
+  // coming up, one per service this branch offers. While a campaign is shown its
+  // card is the single place to select that service: keeping the catalogue row
+  // as well makes it look like two separate services, which is confusing on a phone.
+  const campaigns = PROMO_CAMPAIGNS.flatMap((card) => {
+    if (todayKey > card.promotion.endsOn) return [];
+    const bs = branchServices.find((s) => s.serviceId === card.promotion.serviceId);
+    return bs ? [{ card, bs }] : [];
+  });
+  const campaignServiceIds = new Set(campaigns.map(({ bs }) => bs.serviceId));
+  const visibleBranchServices = campaigns.length
+    ? branchServices.filter((bs) => !campaignServiceIds.has(bs.serviceId))
     : branchServices;
   const categories = CATEGORY_ORDER.filter((c) => visibleBranchServices.some((bs) => bs.service.category === c));
 
@@ -351,10 +356,9 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
       return next;
     });
   }, []);
-  const choosePromotion = () => {
-    if (!promoService) return;
-    setSelectedService(promoService);
-    setOpenCats((prev) => new Set(prev).add(promoService.service.category));
+  const chooseCampaign = (bs: BranchServiceWithService) => {
+    setSelectedService(bs);
+    setOpenCats((prev) => new Set(prev).add(bs.service.category));
   };
   const isHairColor = selectedService?.service.advanceBookingRequired ?? false;
 
@@ -664,47 +668,66 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
             </h2>
             <p className="text-sm mb-6" style={{ color: "#977A6F" }}>{u.chooseServiceHint}</p>
 
-            {showPromotion && promoService && (
-              <section
-                className="relative overflow-hidden rounded-2xl p-5 mb-7 text-white shadow-lg border-2"
-                style={{
-                  background: "linear-gradient(135deg, #70151C 0%, #B4232A 52%, #E15345 100%)",
-                  borderColor: selectedService?.id === promoService.id ? "#FFD66B" : "transparent",
-                }}
-              >
-                <div className="absolute -right-8 -top-12 w-44 h-44 rounded-full opacity-20 border-[28px] border-white" />
-                <div className="relative">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wide" style={{ backgroundColor: "rgba(255,255,255,0.18)" }}>
-                    <Sparkles className="w-3.5 h-3.5" /> 3 วันเท่านั้น · 7–9 สิงหาคม 2569
-                  </div>
-                  <p className="mt-3 text-xl font-semibold leading-tight">Premium Davines Spa<br />Full Course</p>
-                  <p className="mt-1 text-sm" style={{ color: "#FFE4DB" }}>สครับหนังศีรษะ · ทรีทเมนต์ · อบไอน้ำ · นวดผ่อนคลาย · ไดร์ Dyson</p>
-
-                  <div className="flex items-end gap-5 mt-5">
-                    <div>
-                      <p className="text-xs" style={{ color: "#FFE4DB" }}>ลูกค้าทั่วไป <span className="line-through opacity-75">฿890</span></p>
-                      <p className="text-4xl font-bold leading-none">฿788</p>
+            {campaigns.map(({ card, bs }) => {
+              const th = lang === "th";
+              const picked = selectedService?.id === bs.id;
+              const promo = card.promotion;
+              const listMember = computeMemberPrice(bs.service, bs.price);
+              const sub = th ? card.subTh : card.subEn;
+              return (
+                <section
+                  key={bs.id}
+                  className="relative overflow-hidden rounded-2xl p-5 mb-5 text-white shadow-lg border-2"
+                  style={{
+                    background: "linear-gradient(135deg, #70151C 0%, #B4232A 52%, #E15345 100%)",
+                    borderColor: picked ? "#FFD66B" : "transparent",
+                  }}
+                >
+                  <div className="absolute -right-8 -top-12 w-44 h-44 rounded-full opacity-20 border-[28px] border-white" />
+                  <div className="relative">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wide" style={{ backgroundColor: "rgba(255,255,255,0.18)" }}>
+                      <Sparkles className="w-3.5 h-3.5" /> {th ? card.badgeTh : card.badgeEn}
                     </div>
-                    <div className="pb-0.5 border-l pl-5" style={{ borderColor: "rgba(255,255,255,0.35)" }}>
-                      <p className="text-xs" style={{ color: "#FFE4DB" }}>พิเศษสำหรับสมาชิก</p>
-                      <p className="text-2xl font-bold leading-none">฿688</p>
-                    </div>
-                  </div>
+                    <p className="mt-3 text-xl font-semibold leading-tight whitespace-pre-line">{th ? card.titleTh : card.titleEn}</p>
+                    {sub && <p className="mt-1 text-sm" style={{ color: "#FFE4DB" }}>{sub}</p>}
 
-                  <button
-                    type="button"
-                    onClick={choosePromotion}
-                    className="mt-5 w-full rounded-xl py-3 text-sm font-semibold transition-transform active:scale-[0.98]"
-                    style={selectedService?.id === promoService.id
-                      ? { backgroundColor: "#FFE08A", color: "#5A1519" }
-                      : { backgroundColor: "white", color: "#B52F3A" }}
-                  >
-                    {selectedService?.id === promoService.id ? "✓ เลือกโปรโมชั่นนี้แล้ว" : "เลือกโปรโมชั่นนี้"}
-                  </button>
-                  <p className="mt-2 text-center text-[11px]" style={{ color: "#FFE4DB" }}>ใช้สิทธิ์ได้เฉพาะคิววันที่ 7, 8 และ 9 สิงหาคม · ไม่ร่วมกับส่วนลดอื่น</p>
-                </div>
-              </section>
-            )}
+                    <div className="flex items-end gap-5 mt-5">
+                      <div>
+                        <p className="text-xs" style={{ color: "#FFE4DB" }}>
+                          {th ? "ลูกค้าทั่วไป" : "Regular"} <span className="line-through opacity-75">{formatPrice(bs.price)}</span>
+                        </p>
+                        <p className="text-4xl font-bold leading-none">{formatPrice(promo.regularPrice)}</p>
+                      </div>
+                      <div className="pb-0.5 border-l pl-5" style={{ borderColor: "rgba(255,255,255,0.35)" }}>
+                        <p className="text-xs" style={{ color: "#FFE4DB" }}>
+                          {th ? "พิเศษสำหรับสมาชิก" : "Members"}{" "}
+                          {listMember != null && listMember > promo.memberPrice && (
+                            <span className="line-through opacity-75">{formatPrice(listMember)}</span>
+                          )}
+                        </p>
+                        <p className="text-2xl font-bold leading-none">{formatPrice(promo.memberPrice)}</p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => chooseCampaign(bs)}
+                      className="mt-5 w-full rounded-xl py-3 text-sm font-semibold transition-transform active:scale-[0.98]"
+                      style={picked
+                        ? { backgroundColor: "#FFE08A", color: "#5A1519" }
+                        : { backgroundColor: "white", color: "#B52F3A" }}
+                    >
+                      {picked
+                        ? (th ? "✓ เลือกโปรโมชั่นนี้แล้ว" : "✓ Promotion selected")
+                        : (th ? "เลือกโปรโมชั่นนี้" : "Choose this promotion")}
+                    </button>
+                    <p className="mt-2 text-center text-[11px]" style={{ color: "#FFE4DB" }}>
+                      {th ? card.noteTh : card.noteEn}
+                    </p>
+                  </div>
+                </section>
+              );
+            })}
 
             {categories.map((cat) => {
               const isOpen = openCats.has(cat);
