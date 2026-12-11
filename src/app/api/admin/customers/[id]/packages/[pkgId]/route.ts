@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
-import { PACKAGE_SPECS } from "@/lib/packages";
+import { activateHeldPackage } from "@/lib/packages";
 
 // PATCH /api/admin/customers/[id]/packages/[pkgId] — edit start/expiry/pending/usages
 export async function PATCH(
@@ -16,37 +16,11 @@ export async function PATCH(
     const { startedAt, expiresAt, pendingActivation, usagesUsed, paidAmount, notes, activate } =
       await request.json();
 
-    // "activate" shortcut: flips pending → active and recomputes dates from the package's spec
+    // "activate" shortcut: flips pending → active and sets fresh dates.
     if (activate) {
-      const existing = await prisma.customerPackage.findUnique({ where: { id: pkgId } });
-      if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
-      const spec = PACKAGE_SPECS[existing.packageSku];
-      const now  = new Date();
-      // Inclusive expiry: count "now" as day 1 and add (validityDays - 1) more days.
-      const days = spec ? spec.validityDays : 30;
-      const expiry = new Date(now.getTime() + (days - 1) * 24 * 60 * 60 * 1000);
-
-      // Close other open packages of the same SKU now that this is going active
-      await prisma.customerPackage.updateMany({
-        where: {
-          customerId: existing.customerId,
-          packageSku: existing.packageSku,
-          closedAt:   null,
-          pendingActivation: false,
-          NOT: { id: pkgId },
-        },
-        data: { closedAt: now },
-      });
-
-      const updated = await prisma.customerPackage.update({
-        where: { id: pkgId },
-        data: {
-          startedAt:         now,
-          expiresAt:         expiry,
-          pendingActivation: false,
-        },
-      });
-      return NextResponse.json(updated);
+      const activated = await activateHeldPackage(pkgId);
+      if (!activated) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return NextResponse.json(activated);
     }
 
     const updated = await prisma.customerPackage.update({

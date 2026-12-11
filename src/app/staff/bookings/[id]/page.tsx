@@ -192,7 +192,7 @@ export default async function StaffBookingDetailPage({
 
         {held && (
           <section className="rounded-2xl px-4 py-3 text-sm" style={{ background: "#FEF3C7", border: "1.5px solid #F59E0B", color: "#92400E" }}>
-            <p className="font-semibold">🎟 ลูกค้าจ่ายค่าสมาชิกล่วงหน้าแล้ว — ยังไม่ได้เปิดใช้งาน</p>
+            <p className="font-semibold">🎟 ลูกค้าจ่ายค่า{held.packageId ? "บุฟเฟ่ต์" : "สมาชิก"}ล่วงหน้าแล้ว — ยังไม่ได้เปิดใช้งาน</p>
             <p className="text-xs mt-0.5">
               {held.currentExpiresAt ? "รอบถัดไปจ่ายแล้ว รอเปิด · " : ""}แจ้งเคาน์เตอร์ / แอดมินให้เปิดใช้งานก่อนคิดเงิน
             </p>

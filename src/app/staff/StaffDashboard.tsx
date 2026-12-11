@@ -340,7 +340,7 @@ function BookingRow({ b, dim = false, compact = false, showBranch = false }: { b
           {b.heldMembership && (
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0"
               style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #F59E0B" }}>
-              🎟 สมาชิกรอเปิด
+              🎟 จ่ายแล้ว · รอเปิด
             </span>
           )}
         </p>

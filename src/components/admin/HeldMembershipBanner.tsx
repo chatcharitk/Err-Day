@@ -26,15 +26,19 @@ export default function HeldMembershipBanner({ customerId, held, canActivate = t
   const [err, setErr] = useState("");
 
   const queued = held.currentExpiresAt != null;
+  const buffet = held.packageId != null;
+  const name = buffet ? "บุฟเฟ่ต์" : "สมาชิก";
 
   async function activate() {
     const msg = queued
-      ? `เปิดใช้งานสมาชิกรอบถัดไป?\nรอบใหม่จะเริ่มหลังรอบปัจจุบันหมด (${fmtDate(held.currentExpiresAt!)})`
-      : "เปิดใช้งานสมาชิกตอนนี้?\nเริ่มนับ 30 วันตั้งแต่วันนี้ และใช้ราคาสมาชิกได้ทันที";
+      ? `เปิดใช้งาน${name}รอบถัดไป?\nรอบใหม่จะเริ่มหลังรอบปัจจุบันหมด (${fmtDate(held.currentExpiresAt!)})`
+      : buffet
+        ? "เปิดใช้บุฟเฟ่ต์ตอนนี้?\nเริ่มนับ 30 วันตั้งแต่วันนี้ และใช้สิทธิ์ได้ทันที"
+        : "เปิดใช้งานสมาชิกตอนนี้?\nเริ่มนับ 30 วันตั้งแต่วันนี้ และใช้ราคาสมาชิกได้ทันที";
     if (!window.confirm(msg)) return;
     setBusy(true); setErr("");
     try {
-      const res = await fetch(`/api/admin/customers/${customerId}/membership`, {
+      const res = await fetch(`/api/admin/customers/${customerId}/${buffet ? `packages/${held.packageId}` : "membership"}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activate: true }),
@@ -57,7 +61,7 @@ export default function HeldMembershipBanner({ customerId, held, canActivate = t
   if (done) {
     return (
       <div className="rounded-xl px-3 py-2.5 text-sm font-medium" style={{ background: "#ECFDF5", color: "#065F46", border: "1px solid #A7F3D0" }}>
-        ✓ เปิดใช้งานสมาชิกแล้ว
+        ✓ เปิดใช้งาน{name}แล้ว
       </div>
     );
   }
@@ -65,7 +69,7 @@ export default function HeldMembershipBanner({ customerId, held, canActivate = t
   return (
     <div className="rounded-xl px-3 py-3" style={{ background: "#FFF7E6", border: "1.5px solid #F59E0B" }}>
       <p className="text-sm font-semibold" style={{ color: "#92400E" }}>
-        🎟 {queued ? "มีสมาชิกรอบถัดไปจ่ายแล้ว — รอเปิดใช้งาน" : "ลูกค้าจ่ายค่าสมาชิกล่วงหน้าแล้ว — ยังไม่ได้เปิดใช้งาน"}
+        🎟 {queued ? `มี${name}รอบถัดไปจ่ายแล้ว — รอเปิดใช้งาน` : `ลูกค้าจ่ายค่า${name}ล่วงหน้าแล้ว — ยังไม่ได้เปิดใช้งาน`}
       </p>
       <p className="text-xs mt-0.5" style={{ color: "#B45309" }}>
         จ่ายเมื่อ {fmtDate(held.paidAt)}
@@ -76,7 +80,7 @@ export default function HeldMembershipBanner({ customerId, held, canActivate = t
           className="mt-2 w-full py-2 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-60"
           style={{ background: "#D97706" }}>
           {busy && <Loader2 size={14} className="animate-spin" />}
-          {queued ? "เปิดใช้งานรอบถัดไป" : "เปิดใช้งานสมาชิกวันนี้"}
+          {queued ? "เปิดใช้งานรอบถัดไป" : `เปิดใช้งาน${name}วันนี้`}
         </button>
       ) : (
         <p className="text-xs mt-1.5 font-medium" style={{ color: "#92400E" }}>แจ้งเคาน์เตอร์ / แอดมินให้เปิดใช้งานก่อนคิดเงิน</p>

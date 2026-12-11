@@ -140,6 +140,7 @@ export async function GET(request: Request) {
     where: {
       expiresAt: { gte: expiryWindowStart, lte: expiryWindowEnd },
       closedAt:  null,
+      pendingActivation: false, // a waiting one has only a placeholder date
       customer:  { lineUserId: { not: null } },
     },
     select: { id: true },

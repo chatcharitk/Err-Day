@@ -584,7 +584,7 @@ function ListView({ weekBookings, onClickBooking }: {
                       )}
                       {b.heldMembership && (
                         <div className="text-xs truncate mt-0.5 font-semibold" style={{ color: "#B45309" }}>
-                          🎟 มีสมาชิกจ่ายล่วงหน้า — รอเปิดใช้งาน
+                          🎟 มีสมาชิก/บุฟเฟ่ต์จ่ายล่วงหน้า — รอเปิดใช้งาน
                         </div>
                       )}
                       {b.activatesMembership && !b.heldMembership && (

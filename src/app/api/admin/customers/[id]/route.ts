@@ -63,6 +63,7 @@ export async function GET(
         usageLimit:        p.usageLimit,
         usagesLeft:        p.usagesLeft,
         pendingActivation: p.pendingActivation,
+        paidAmount:        p.paidAmount,
       })),
       membershipCycles: c.membershipCycles.map(cy => ({
         id:            cy.id,

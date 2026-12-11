@@ -54,6 +54,8 @@ interface Package {
   usageLimit:        number;
   usagesLeft:        number | null;
   pendingActivation: boolean;
+  /** Satang. Above 0 on a pending row = paid in advance, waiting to start. */
+  paidAmount:        number;
   /** Branch it was bought at: "S1" | "S2" | null (unknown / manual entry). */
   branchCode:        string | null;
 }
@@ -777,7 +779,7 @@ export default function CustomerDetail({ customer: initial }: { customer: Custom
                     <PackageIcon size={14} style={{ color: p.pendingActivation ? "#9A3412" : "#1D4ED8" }} />
                     <p className="text-sm font-semibold flex-1" style={{ color: p.pendingActivation ? "#9A3412" : "#1D4ED8" }}>
                       {p.nameTh}
-                      {p.pendingActivation && " — รอเปิดใช้งาน"}
+                      {p.pendingActivation && (p.paidAmount > 0 ? " — จ่ายแล้ว · รอเปิดใช้งาน" : " — รอเปิดใช้งาน")}
                     </p>
                     {p.branchCode && (
                       <span
@@ -793,7 +795,8 @@ export default function CustomerDetail({ customer: initial }: { customer: Custom
                     </button>
                   </div>
                   <p className="text-xs" style={{ color: TEXT }}>
-                    {isNoExpiryDate(p.expiresAt) ? "ไม่มีวันหมดอายุ" : `หมดอายุ: ${fmtDate(p.expiresAt)}`}
+                    {p.pendingActivation ? "ยังไม่เริ่มนับวัน — เริ่มเมื่อกดเปิดใช้งาน"
+                      : isNoExpiryDate(p.expiresAt) ? "ไม่มีวันหมดอายุ" : `หมดอายุ: ${fmtDate(p.expiresAt)}`}
                     {p.usagesLeft != null && ` · ยังใช้ได้อีก ${p.usagesLeft} ครั้ง จากทั้งหมด ${p.usageLimit} ครั้ง (ใช้ไปแล้ว ${p.usagesUsed})`}
                   </p>
                   <div className="flex gap-2 mt-2">

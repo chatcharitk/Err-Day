@@ -186,6 +186,15 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
     () => membershipBsId != null && cart.some(i => i.id.split("__")[0] === membershipBsId),
     [cart, membershipBsId],
   );
+  // Buffet can also be paid now and switched on at the first visit.
+  const buffetBsId = useMemo(
+    () => branchServices.find(bs => bs.serviceId === "svc-buffet")?.id ?? null,
+    [branchServices],
+  );
+  const cartHasBuffet = useMemo(
+    () => buffetBsId != null && cart.some(i => i.id.split("__")[0] === buffetBsId),
+    [cart, buffetBsId],
+  );
 
   const customerName  = customer.name;
   const customerPhone = customer.phone;
@@ -459,6 +468,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
           paymentMethod,
           ...(fromBookingId ? { fromBookingId } : {}),
           ...(cartHasMembership && holdMembership ? { holdMembership: true } : {}),
+          ...(cartHasBuffet && holdMembership ? { holdPackage: true } : {}),
         }),
       });
       if (!res.ok) {
@@ -847,7 +857,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
               </div>
             )}
             {/* Pay-now / activate-later toggle — only when a membership is in the cart */}
-            {cartHasMembership && (
+            {(cartHasMembership || cartHasBuffet) && (
               <button
                 type="button"
                 onClick={() => setHoldMembership(v => !v)}
@@ -868,7 +878,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
                     รับเงินก่อน เปิดใช้งานภายหลัง
                   </p>
                   <p className="text-xs mt-0.5" style={{ color: "#A08070" }}>
-                    เก็บเงินวันนี้ แต่ยังไม่เริ่มนับ 30 วัน — กดเปิดใช้งานที่หน้าลูกค้าตอนมาครั้งหน้า
+                    เก็บเงินวันนี้ แต่ยังไม่เริ่มนับ 30 วัน — กดเปิดใช้งานตอนลูกค้ามาใช้ครั้งแรก
                   </p>
                 </div>
               </button>

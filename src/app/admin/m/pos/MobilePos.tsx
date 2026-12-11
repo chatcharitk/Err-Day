@@ -324,6 +324,15 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
     () => membershipBsId != null && cart.some(i => i.id === membershipBsId),
     [cart, membershipBsId],
   );
+  // Buffet can also be paid now and switched on at the first visit.
+  const buffetBsId = useMemo(
+    () => branchServices.find(bs => bs.serviceId === "svc-buffet")?.id ?? null,
+    [branchServices],
+  );
+  const cartHasBuffet = useMemo(
+    () => buffetBsId != null && cart.some(i => i.id.split("__")[0] === buffetBsId),
+    [cart, buffetBsId],
+  );
   // "Pay now, activate later": collect the ฿990 but park the membership as
   // pending. While holding, the paying visit gets NO member pricing (the
   // membership isn't active yet), so it must not count toward memberActive.
@@ -566,6 +575,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
           cheers: cheersPayload(cheerLines, cheerBy),
           ...(fromBookingId ? { fromBookingId } : {}),
           ...(cartHasMembership && holdMembership ? { holdMembership: true } : {}),
+          ...(cartHasBuffet && holdMembership ? { holdPackage: true } : {}),
         }),
       });
       if (!res.ok) {
@@ -597,6 +607,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
       setCart([]);
       setCustomer({ id: null, name: "", phone: "" });
       setCoupon(null);
+      setHoldMembership(false);
       setShowCart(false);
       setSubmitting(false);
       router.refresh();
@@ -1031,7 +1042,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
                 </div>
               )}
               {/* Pay-now / activate-later toggle — only when a membership is in the cart */}
-              {cartHasMembership && (
+              {(cartHasMembership || cartHasBuffet) && (
                 <button
                   type="button"
                   onClick={() => setHoldMembership(v => !v)}
@@ -1052,7 +1063,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
                       รับเงินก่อน เปิดใช้งานภายหลัง
                     </p>
                     <p className="text-xs mt-0.5" style={{ color: MUTED }}>
-                      เก็บเงินวันนี้ แต่ยังไม่เริ่มนับ 30 วัน — กดเปิดใช้งานที่หน้าลูกค้าตอนมาครั้งหน้า (ราคาสมาชิกจะยังไม่มีผลวันนี้)
+                      เก็บเงินวันนี้ แต่ยังไม่เริ่มนับ 30 วัน — กดเปิดใช้งานตอนลูกค้ามาใช้ครั้งแรก (สิทธิ์จะยังไม่มีผลวันนี้)
                     </p>
                   </div>
                 </button>

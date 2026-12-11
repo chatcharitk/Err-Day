@@ -531,7 +531,7 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
                           )}
                           {b.coupon && <CouponBadge coupon={b.coupon} />}
                           {b.heldMembership && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0" style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #F59E0B" }}>🎟 สมาชิกจ่ายแล้ว · รอเปิด</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0" style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #F59E0B" }}>🎟 จ่ายแล้ว · รอเปิด</span>
                           )}
                           {b.memberStatus === "pending" && !b.heldMembership && (
                             <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0" style={{ background: "#FFF7ED", color: "#9A3412" }}>รอเปิด</span>

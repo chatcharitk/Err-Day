@@ -83,6 +83,9 @@ export function packageExpiresAt(spec: PackageSpec, start: Date): Date {
 
 export const PACKAGE_SKUS = Object.keys(PACKAGE_SPECS);
 
+/** Packages the POS can take payment for now and switch on at a later visit. */
+export const HOLDABLE_SKUS: string[] = [BUFFET_SKU];
+
 // ── Prepaid service tickets ("บัตรบริการล่วงหน้า") ──────────────────────────
 // Any service sold at POS with "ซื้อไว้ใช้ภายหลัง": paid now, redeemed later
 // (any branch, this customer only). One CustomerPackage row per cart line with
@@ -178,9 +181,10 @@ export async function activatePackage(opts: ActivateOpts) {
   return prisma.$transaction(async (tx) => {
     // If the customer self-registered via LIFF, a *pending* package of this SKU
     // already exists — activate that row in place (set fresh dates + clear the
-    // pending flag) rather than orphaning it and creating a duplicate.
+    // pending flag) rather than orphaning it and creating a duplicate. Only
+    // unpaid rows: a paid-in-advance one is a separate purchase still waiting.
     const pending = await tx.customerPackage.findFirst({
-      where: { customerId, packageSku, pendingActivation: true, closedAt: null },
+      where: { customerId, packageSku, pendingActivation: true, paidAmount: 0, closedAt: null },
       orderBy: { startedAt: "desc" },
     });
 
@@ -205,7 +209,13 @@ export async function activatePackage(opts: ActivateOpts) {
     // create a fresh active one. Vouchers stack instead.
     if (!spec.voucher) {
       await tx.customerPackage.updateMany({
-        where: { customerId, packageSku, closedAt: null },
+        // Leave alone what the customer has paid for but not used yet: a
+        // waiting prepayment, or one queued to start after the running period.
+        where: {
+          customerId, packageSku, closedAt: null,
+          startedAt: { lte: now },
+          OR: [{ pendingActivation: false }, { paidAmount: 0 }],
+        },
         data:  { closedAt: now },
       });
     }
@@ -224,6 +234,74 @@ export async function activatePackage(opts: ActivateOpts) {
         notes,
       },
     });
+  });
+}
+
+/**
+ * "Pay now, start later" for a package: record the payment but leave it pending,
+ * so no days are counted until staff switch it on (activateHeldPackage) at the
+ * customer's first visit. An unpaid app signup for the same package becomes
+ * this paid row. A pending row with paidAmount > 0 is what marks it as paid.
+ */
+export async function holdPackagePrepaid(opts: ActivateOpts) {
+  const spec = PACKAGE_SPECS[opts.packageSku];
+  if (!spec) throw new Error(`Unknown package SKU: ${opts.packageSku}`);
+  const { customerId, packageSku } = opts;
+  const now = new Date();
+  const data = {
+    startedAt:         now,
+    expiresAt:         packageExpiresAt(spec, now), // placeholder until switched on
+    usagesUsed:        0,
+    usageLimit:        spec.usageLimit,
+    paidAmount:        opts.paidAmount ?? spec.priceSatang,
+    paymentMethod:     opts.paymentMethod ?? "POS",
+    bookingId:         opts.bookingId ?? null,
+    notes:             opts.notes,
+    pendingActivation: true,
+  };
+  return prisma.$transaction(async (tx) => {
+    const signup = await tx.customerPackage.findFirst({
+      where: { customerId, packageSku, pendingActivation: true, paidAmount: 0, closedAt: null },
+      orderBy: { startedAt: "desc" },
+    });
+    return signup
+      ? tx.customerPackage.update({ where: { id: signup.id }, data })
+      : tx.customerPackage.create({ data: { customerId, packageSku, ...data } });
+  });
+}
+
+/**
+ * Switch a pending package on. Normally it starts today and replaces any other
+ * open one of the same SKU. A paid unlimited period (buffet) bought while the
+ * current one still runs starts the day after it ends instead — no days lost.
+ */
+export async function activateHeldPackage(pkgId: string) {
+  const existing = await prisma.customerPackage.findUnique({ where: { id: pkgId } });
+  if (!existing) return null;
+  const spec = PACKAGE_SPECS[existing.packageSku];
+  const now = new Date();
+  const sameSku = {
+    customerId: existing.customerId, packageSku: existing.packageSku,
+    closedAt: null, pendingActivation: false, NOT: { id: pkgId },
+  };
+
+  const running = existing.pendingActivation && existing.paidAmount > 0 && spec?.usageLimit === 0
+    ? await prisma.customerPackage.findFirst({
+        where: { ...sameSku, expiresAt: { gte: startOfTodayUTC() } },
+        orderBy: { expiresAt: "desc" },
+      })
+    : null;
+
+  const startedAt = running ? new Date(running.expiresAt.getTime() + 24 * 60 * 60 * 1000) : now;
+  // Inclusive expiry: the start day is day 1.
+  const expiresAt = spec ? packageExpiresAt(spec, startedAt) : new Date(startedAt.getTime() + 29 * 24 * 60 * 60 * 1000);
+
+  if (!running) {
+    await prisma.customerPackage.updateMany({ where: sameSku, data: { closedAt: now } });
+  }
+  return prisma.customerPackage.update({
+    where: { id: pkgId },
+    data:  { startedAt, expiresAt, pendingActivation: false },
   });
 }
 

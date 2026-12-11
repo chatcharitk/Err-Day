@@ -3,7 +3,7 @@ import { RETAIL_CATEGORY, RETAIL_SKU } from "@/lib/capacity";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
 import { MEMBERSHIP_SKU, activateOrRenewMembership, holdMembershipPrepaid } from "@/lib/membership";
-import { isPackageSku, activatePackage, redeemPackage, activatePrepaid, PREPAID_SKU } from "@/lib/packages";
+import { isPackageSku, activatePackage, holdPackagePrepaid, HOLDABLE_SKUS, redeemPackage, activatePrepaid, PREPAID_SKU } from "@/lib/packages";
 import { sendMembershipActivated, sendPackageActivated, sendStaffMembershipAlert } from "@/lib/notifications";
 import { issueReceiptForBooking, receiptUrl, type ReceiptLineInput } from "@/lib/receipts";
 import { couponStatus } from "@/lib/coupons";
@@ -205,7 +205,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { branchId, customerName, customerPhone, items, notes, fromBookingId, holdMembership, paymentMethod, cheers } = body as {
+    const { branchId, customerName, customerPhone, items, notes, fromBookingId, holdMembership, holdPackage, paymentMethod, cheers } = body as {
       /** ค่าเชียร์ picks: [{ branchServiceId, staffId, qty }]. */
       cheers?: unknown;
       branchId:       string;
@@ -217,6 +217,8 @@ export async function POST(request: Request) {
       /** "Pay now, activate later": record the ฿990 but park the membership as
        *  pending (30-day clock starts when staff activate on the return visit). */
       holdMembership?: boolean;
+      /** The same for a holdable package (buffet): paid now, days not counted yet. */
+      holdPackage?: boolean;
       /** How the customer paid — printed on the receipt. Defaults to cash. */
       paymentMethod?: string;
     };
@@ -365,6 +367,12 @@ export async function POST(request: Request) {
       i.redeemPackageId ? Array<string>(unitsOf(i)).fill(i.redeemPackageId) : [],
     );
 
+    // A prepayment waits on the customer's record, so it needs a real customer.
+    if (holdPackage && !fromBookingId && !customerPhone?.trim() && packageItems.some(p => HOLDABLE_SKUS.includes(p.serviceId))) {
+      await releaseCoupon();
+      return NextResponse.json({ error: "รับเงินก่อน เปิดใช้ภายหลัง ต้องเลือกลูกค้า (มีเบอร์) ก่อน" }, { status: 400 });
+    }
+
     // ── If continuing from a booking ───────────────────────────────────
     if (fromBookingId) {
       const existing = await prisma.booking.findUnique({ where: { id: fromBookingId } });
@@ -417,6 +425,13 @@ export async function POST(request: Request) {
 
       // Activate any package SKUs in the cart
       for (const p of packageItems) {
+        if (holdPackage && HOLDABLE_SKUS.includes(p.serviceId)) {
+          await holdPackagePrepaid({
+            customerId: booking.customerId, packageSku: p.serviceId, paidAmount: p.price,
+            paymentMethod: "POS", bookingId: booking.id,
+          });
+          continue; // not switched on yet — no "activated" LINE
+        }
         const cp = await activatePackage({
           customerId:    booking.customerId,
           packageSku:    p.serviceId,
@@ -538,6 +553,13 @@ export async function POST(request: Request) {
     }
 
     for (const p of packageItems) {
+      if (holdPackage && HOLDABLE_SKUS.includes(p.serviceId)) {
+        await holdPackagePrepaid({
+          customerId: customer.id, packageSku: p.serviceId, paidAmount: p.price,
+          paymentMethod: "POS", bookingId: booking.id,
+        });
+        continue; // not switched on yet — no "activated" LINE
+      }
       const cp = await activatePackage({
         customerId:    customer.id,
         packageSku:    p.serviceId,

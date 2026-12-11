@@ -132,6 +132,7 @@ export default async function MobileCustomerDetailPage({
           usageLimit:        p.usageLimit,
           usagesLeft:        p.usagesLeft,
           pendingActivation: p.pendingActivation,
+          paidAmount:        p.paidAmount,
           branchCode:        codeForBooking(p.bookingId),
         })),
         recentBookings: recentBookings.map(b => ({
