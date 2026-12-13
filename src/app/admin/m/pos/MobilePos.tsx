@@ -15,7 +15,7 @@ import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch"
 import ShopPrintButton from "@/components/ShopPrintButton";
 import { getPromotionServicePrice } from "@/lib/promotions";
 import { isVoucherSku, canSellForLater, expiryLabelTh, PREPAID_SKU } from "@/lib/voucher-skus";
-import PrepaidToggle, { type PrepaidChoice } from "@/components/PrepaidToggle";
+import PrepaidToggle, { BuyAgainButton, type PrepaidChoice } from "@/components/PrepaidToggle";
 
 interface Branch { id: string; name: string; }
 
@@ -324,14 +324,14 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
     () => membershipBsId != null && cart.some(i => i.id === membershipBsId),
     [cart, membershipBsId],
   );
-  // Buffet can also be paid now and switched on at the first visit.
-  const buffetBsId = useMemo(
-    () => branchServices.find(bs => bs.serviceId === "svc-buffet")?.id ?? null,
+  // Buffet and the 5-visit pack can also be paid now and switched on at the first visit.
+  const holdableBsIds = useMemo(
+    () => new Set(branchServices.filter(bs => bs.serviceId === "svc-buffet" || bs.serviceId === "svc-pkg5").map(bs => bs.id)),
     [branchServices],
   );
-  const cartHasBuffet = useMemo(
-    () => buffetBsId != null && cart.some(i => i.id.split("__")[0] === buffetBsId),
-    [cart, buffetBsId],
+  const cartHasHoldable = useMemo(
+    () => cart.some(i => holdableBsIds.has(i.id.split("__")[0])),
+    [cart, holdableBsIds],
   );
   // "Pay now, activate later": collect the ฿990 but park the membership as
   // pending. While holding, the paying visit gets NO member pricing (the
@@ -528,6 +528,23 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
     });
   };
 
+  /** Today's visit uses a ticket and the customer buys another one: add a
+   *  separate "buy for later" line, leaving the row that redeems today as is. */
+  const addPrepaidCopy = (rowId: string) => {
+    const baseId = rowId.split("__")[0];
+    const bs = branchServices.find(b => b.id === baseId);
+    if (!bs) return;
+    const prices = getServicePrices(bs, memberActive);
+    const id = `${baseId}__prepaid`;
+    setCart(prev => prev.some(i => i.id === id)
+      ? prev.map(i => i.id === id ? { ...i, qty: i.qty + 1 } : i)
+      : [...prev, {
+          id, name: bs.service.nameTh, qty: 1, prepaid: { days: null },
+          basePrice: prices.basePrice, memberPrice: prices.memberPrice,
+          price: memberActive ? prices.memberPrice : prices.basePrice,
+        }]);
+  };
+
   const checkout = async () => {
     if (cart.length === 0) return;
     if (!customer.name.trim()) {
@@ -575,7 +592,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
           cheers: cheersPayload(cheerLines, cheerBy),
           ...(fromBookingId ? { fromBookingId } : {}),
           ...(cartHasMembership && holdMembership ? { holdMembership: true } : {}),
-          ...(cartHasBuffet && holdMembership ? { holdPackage: true } : {}),
+          ...(cartHasHoldable && holdMembership ? { holdPackage: true } : {}),
         }),
       });
       if (!res.ok) {
@@ -919,6 +936,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
                           {(() => {
                             const bs = branchServices.find(b => b.id === item.id.split("__")[0]);
                             if (!bs || item.isCustom || !canSellForLater(bs.serviceId, bs.service.category)) return null;
+                            if (item.redeemPackageId) return <BuyAgainButton onClick={() => addPrepaidCopy(item.id)} />;
                             return (
                               <PrepaidToggle value={item.prepaid} onChange={v => setPrepaid(item.id, v)}
                                 blockedReason={!item.prepaid && !customer.phone.trim() ? "เลือกลูกค้าก่อน" : undefined} />
@@ -1042,7 +1060,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
                 </div>
               )}
               {/* Pay-now / activate-later toggle — only when a membership is in the cart */}
-              {(cartHasMembership || cartHasBuffet) && (
+              {(cartHasMembership || cartHasHoldable) && (
                 <button
                   type="button"
                   onClick={() => setHoldMembership(v => !v)}
@@ -1063,7 +1081,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
                       รับเงินก่อน เปิดใช้งานภายหลัง
                     </p>
                     <p className="text-xs mt-0.5" style={{ color: MUTED }}>
-                      เก็บเงินวันนี้ แต่ยังไม่เริ่มนับ 30 วัน — กดเปิดใช้งานตอนลูกค้ามาใช้ครั้งแรก (สิทธิ์จะยังไม่มีผลวันนี้)
+                      เก็บเงินวันนี้ แต่ยังไม่เริ่มนับวันและยังไม่ตัดครั้ง — กดเปิดใช้งานตอนลูกค้ามาใช้ครั้งแรก (สิทธิ์จะยังไม่มีผลวันนี้)
                     </p>
                   </div>
                 </button>

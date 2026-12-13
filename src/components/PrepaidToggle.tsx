@@ -6,6 +6,21 @@ import { PREPAID_EXPIRY_OPTIONS } from "@/lib/voucher-skus";
 export type PrepaidChoice = { days: number | null };
 
 /**
+ * Shown on a row that uses a ticket or package today, in place of the switch
+ * below: switching that row would turn today's use into a purchase. This adds a
+ * separate "buy for later" line of the same service instead.
+ */
+export function BuyAgainButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold px-2 py-1.5 rounded-lg"
+      style={{ border: "1px solid #FCD34D", color: "#92400E", background: "#FEF3C7" }}>
+      <Ticket className="w-3 h-3" /> + ซื้อเก็บไว้ใช้ครั้งหน้า
+    </button>
+  );
+}
+
+/**
  * Cart-row switch for "ซื้อไว้ใช้ภายหลัง": the customer pays now and the service
  * becomes a prepaid ticket (any branch, this customer only) instead of a visit.
  */

@@ -12,7 +12,7 @@ import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch"
 import ShopPrintButton from "@/components/ShopPrintButton";
 import { getPromotionServicePrice } from "@/lib/promotions";
 import { isVoucherSku, canSellForLater, expiryLabelTh, PREPAID_SKU } from "@/lib/voucher-skus";
-import PrepaidToggle, { type PrepaidChoice } from "@/components/PrepaidToggle";
+import PrepaidToggle, { BuyAgainButton, type PrepaidChoice } from "@/components/PrepaidToggle";
 
 type BS = BranchService & { service: Service };
 
@@ -186,14 +186,14 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
     () => membershipBsId != null && cart.some(i => i.id.split("__")[0] === membershipBsId),
     [cart, membershipBsId],
   );
-  // Buffet can also be paid now and switched on at the first visit.
-  const buffetBsId = useMemo(
-    () => branchServices.find(bs => bs.serviceId === "svc-buffet")?.id ?? null,
+  // Buffet and the 5-visit pack can also be paid now and switched on at the first visit.
+  const holdableBsIds = useMemo(
+    () => new Set(branchServices.filter(bs => bs.serviceId === "svc-buffet" || bs.serviceId === "svc-pkg5").map(bs => bs.id)),
     [branchServices],
   );
-  const cartHasBuffet = useMemo(
-    () => buffetBsId != null && cart.some(i => i.id.split("__")[0] === buffetBsId),
-    [cart, buffetBsId],
+  const cartHasHoldable = useMemo(
+    () => cart.some(i => holdableBsIds.has(i.id.split("__")[0])),
+    [cart, holdableBsIds],
   );
 
   const customerName  = customer.name;
@@ -429,6 +429,23 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
     });
   };
 
+  /** Today's visit uses a ticket and the customer buys another one: add a
+   *  separate "buy for later" line, leaving the row that redeems today as is. */
+  const addPrepaidCopy = (rowId: string) => {
+    const baseId = rowId.split("__")[0];
+    const bs = branchServices.find(b => b.id === baseId);
+    if (!bs) return;
+    const prices = getServicePrices(bs, memberActive);
+    const id = `${baseId}__prepaid`;
+    setCart(prev => prev.some(i => i.id === id)
+      ? prev.map(i => i.id === id ? { ...i, qty: i.qty + 1 } : i)
+      : [...prev, {
+          id, name: bs.service.nameTh, qty: 1, prepaid: { days: null },
+          basePrice: prices.basePrice, memberPrice: prices.memberPrice,
+          price: memberActive ? prices.memberPrice : prices.basePrice,
+        }]);
+  };
+
   const checkout = async () => {
     if (cart.length === 0 || !customerName.trim()) return;
     setLoading(true);
@@ -468,7 +485,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
           paymentMethod,
           ...(fromBookingId ? { fromBookingId } : {}),
           ...(cartHasMembership && holdMembership ? { holdMembership: true } : {}),
-          ...(cartHasBuffet && holdMembership ? { holdPackage: true } : {}),
+          ...(cartHasHoldable && holdMembership ? { holdPackage: true } : {}),
         }),
       });
       if (!res.ok) {
@@ -671,7 +688,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
         </div>
 
         {/* ── RIGHT: Order ── */}
-        <div className="w-80 flex flex-col border-l" style={{ borderColor: "#E8D8CC", backgroundColor: "white" }}>
+        <div className="w-80 flex flex-col border-l overflow-y-auto" style={{ borderColor: "#E8D8CC", backgroundColor: "white" }}>
 
           {/* Prefill banner */}
           {fromBookingId && (
@@ -721,8 +738,9 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
             ))}
           </div>
 
-          {/* Cart items */}
-          <div className="flex-1 overflow-y-auto px-5 py-4">
+          {/* Cart items — keeps room for a row or two on short screens (iPad); the
+              whole column then scrolls instead of the cart shrinking to nothing. */}
+          <div className="flex-1 min-h-[240px] overflow-y-auto px-5 py-4">
             <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: "#8B1D24" }}>
               รายการ {cart.length > 0 && `(${cart.reduce((s, i) => s + i.qty, 0)})`}
             </p>
@@ -757,6 +775,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
                         {(() => {
                           const bs = branchServices.find(b => b.id === item.id.split("__")[0]);
                           if (!bs || item.isCustom || !canSellForLater(bs.serviceId, bs.service.category)) return null;
+                          if (item.redeemPackageId) return <BuyAgainButton onClick={() => addPrepaidCopy(item.id)} />;
                           return (
                             <PrepaidToggle value={item.prepaid} onChange={v => setPrepaid(item.id, v)}
                               blockedReason={!item.prepaid && !customerPhone.trim() ? "เลือกลูกค้าก่อน" : undefined} />
@@ -857,7 +876,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
               </div>
             )}
             {/* Pay-now / activate-later toggle — only when a membership is in the cart */}
-            {(cartHasMembership || cartHasBuffet) && (
+            {(cartHasMembership || cartHasHoldable) && (
               <button
                 type="button"
                 onClick={() => setHoldMembership(v => !v)}
@@ -878,7 +897,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
                     รับเงินก่อน เปิดใช้งานภายหลัง
                   </p>
                   <p className="text-xs mt-0.5" style={{ color: "#A08070" }}>
-                    เก็บเงินวันนี้ แต่ยังไม่เริ่มนับ 30 วัน — กดเปิดใช้งานตอนลูกค้ามาใช้ครั้งแรก
+                    เก็บเงินวันนี้ แต่ยังไม่เริ่มนับวันและยังไม่ตัดครั้ง — กดเปิดใช้งานตอนลูกค้ามาใช้ครั้งแรก
                   </p>
                 </div>
               </button>

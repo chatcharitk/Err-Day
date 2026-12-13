@@ -84,7 +84,7 @@ export function packageExpiresAt(spec: PackageSpec, start: Date): Date {
 export const PACKAGE_SKUS = Object.keys(PACKAGE_SPECS);
 
 /** Packages the POS can take payment for now and switch on at a later visit. */
-export const HOLDABLE_SKUS: string[] = [BUFFET_SKU];
+export const HOLDABLE_SKUS: string[] = [BUFFET_SKU, FIVE_PACK_SKU];
 
 // ── Prepaid service tickets ("บัตรบริการล่วงหน้า") ──────────────────────────
 // Any service sold at POS with "ซื้อไว้ใช้ภายหลัง": paid now, redeemed later
@@ -274,6 +274,8 @@ export async function holdPackagePrepaid(opts: ActivateOpts) {
  * Switch a pending package on. Normally it starts today and replaces any other
  * open one of the same SKU. A paid unlimited period (buffet) bought while the
  * current one still runs starts the day after it ends instead — no days lost.
+ * A paid capped pack (5 visits) starts today and leaves a pack that still has
+ * visits open beside it — no visits lost; the sooner-expiring one is used first.
  */
 export async function activateHeldPackage(pkgId: string) {
   const existing = await prisma.customerPackage.findUnique({ where: { id: pkgId } });
@@ -297,7 +299,14 @@ export async function activateHeldPackage(pkgId: string) {
   const expiresAt = spec ? packageExpiresAt(spec, startedAt) : new Date(startedAt.getTime() + 29 * 24 * 60 * 60 * 1000);
 
   if (!running) {
-    await prisma.customerPackage.updateMany({ where: sameSku, data: { closedAt: now } });
+    const keepUnused = existing.pendingActivation && existing.paidAmount > 0 && !!spec && spec.usageLimit > 0;
+    await prisma.customerPackage.updateMany({
+      // For a paid capped pack, close only packs that are spent or expired.
+      where: keepUnused
+        ? { ...sameSku, OR: [{ usagesUsed: { gte: spec.usageLimit } }, { expiresAt: { lt: startOfTodayUTC() } }] }
+        : sameSku,
+      data: { closedAt: now },
+    });
   }
   return prisma.customerPackage.update({
     where: { id: pkgId },

@@ -26,19 +26,19 @@ export default function HeldMembershipBanner({ customerId, held, canActivate = t
   const [err, setErr] = useState("");
 
   const queued = held.currentExpiresAt != null;
-  const buffet = held.packageId != null;
-  const name = buffet ? "บุฟเฟ่ต์" : "สมาชิก";
+  const isPackage = held.packageId != null;
+  const name = held.nameTh;
+  const left = held.currentLeft ?? 0;
 
   async function activate() {
     const msg = queued
       ? `เปิดใช้งาน${name}รอบถัดไป?\nรอบใหม่จะเริ่มหลังรอบปัจจุบันหมด (${fmtDate(held.currentExpiresAt!)})`
-      : buffet
-        ? "เปิดใช้บุฟเฟ่ต์ตอนนี้?\nเริ่มนับ 30 วันตั้งแต่วันนี้ และใช้สิทธิ์ได้ทันที"
-        : "เปิดใช้งานสมาชิกตอนนี้?\nเริ่มนับ 30 วันตั้งแต่วันนี้ และใช้ราคาสมาชิกได้ทันที";
+      : `เปิดใช้งาน${name}ตอนนี้?\nเริ่มนับ ${held.days} วันตั้งแต่วันนี้ และ${isPackage ? "ใช้สิทธิ์" : "ใช้ราคาสมาชิก"}ได้ทันที`
+        + (left ? `\nแพ็กเดิมยังเหลือ ${left} ครั้ง ระบบจะใช้ของเดิมก่อน` : "");
     if (!window.confirm(msg)) return;
     setBusy(true); setErr("");
     try {
-      const res = await fetch(`/api/admin/customers/${customerId}/${buffet ? `packages/${held.packageId}` : "membership"}`, {
+      const res = await fetch(`/api/admin/customers/${customerId}/${isPackage ? `packages/${held.packageId}` : "membership"}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activate: true }),
@@ -73,7 +73,9 @@ export default function HeldMembershipBanner({ customerId, held, canActivate = t
       </p>
       <p className="text-xs mt-0.5" style={{ color: "#B45309" }}>
         จ่ายเมื่อ {fmtDate(held.paidAt)}
-        {queued ? ` · รอบปัจจุบันถึง ${fmtDate(held.currentExpiresAt!)}` : " · ถ้าลูกค้ามาใช้บริการวันนี้ ให้เปิดใช้งานก่อนคิดเงิน"}
+        {queued ? ` · รอบปัจจุบันถึง ${fmtDate(held.currentExpiresAt!)}`
+          : left ? ` · แพ็กเดิมยังเหลือ ${left} ครั้ง — เปิดใบใหม่ตอนใบเดิมหมดก็ได้`
+          : " · ถ้าลูกค้ามาใช้บริการวันนี้ ให้เปิดใช้งานก่อนคิดเงิน"}
       </p>
       {canActivate ? (
         <button onClick={activate} disabled={busy}
