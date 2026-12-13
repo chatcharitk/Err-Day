@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useMemo, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -89,6 +89,8 @@ const STATUS_META: Record<Status, { label: string; bg: string; fg: string }> = {
 };
 
 const LS_KEY = "admin_m_branch";
+/** Where the queue was scrolled to: {view, top} — see the scroll box in MobileHome. */
+const SCROLL_KEY = "admin_m_scroll";
 
 /** Generate a 7-day window centered around today, with prev/next arrows for navigation. */
 function dateStripDays(selected: string, today: string): { date: string; isToday: boolean; isSelected: boolean }[] {
@@ -217,6 +219,25 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The queue scrolls in its own box (not the page), so the browser no longer
+  // brings the admin back to the same row after opening a booking. Do it here;
+  // another day or branch starts at the top.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const viewKey = `${activeBranchId}|${selectedDate}`;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let top = 0;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? "null");
+      if (saved?.view === viewKey) top = Number(saved.top) || 0;
+    } catch { /* start at the top */ }
+    el.scrollTop = top;
+  }, [viewKey]);
+  const rememberScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ view: viewKey, top: e.currentTarget.scrollTop })); } catch { /* ignore */ }
+  };
+
   // Auto-hide the push-result toast.
   useEffect(() => {
     if (!pushToast) return;
@@ -274,7 +295,10 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
   });
 
   return (
-    <main className="pb-32">
+    // Only the inner box scrolls; the round buttons sit outside it. iOS sometimes
+    // leaves position:fixed buttons stranded mid-screen after a scroll or keyboard.
+    <main className="relative h-dvh overflow-hidden">
+      <div ref={scrollRef} onScroll={rememberScroll} className="h-full overflow-y-auto overscroll-contain pb-32">
       {/* ── Top bar ── */}
       <header
         className="sticky top-0 z-20 bg-white"
@@ -587,18 +611,20 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
         )}
       </section>
 
+      </div>
+
       {/* ── FABs ── */}
       {/* Secondary: block schedule */}
       <Link
         href={`/admin/m/block?branchId=${activeBranchId}&date=${selectedDate}`}
         prefetch={false}
         aria-label="ปิดช่วงเวลา"
-        className="fixed z-30 rounded-full shadow-md flex items-center justify-center text-white"
+        className="absolute z-10 rounded-full shadow-md flex items-center justify-center text-white"
         style={{
           background: "#374151",
           width: 44, height: 44,
           bottom: "calc(1.5rem + 56px + 12px)",
-          right: "max(1.5rem, calc((100vw - 28rem)/2 + 1.5rem + 6px))",
+          right: "calc(1.5rem + 6px)",
         }}
       >
         <span className="text-sm font-bold">🚫</span>
@@ -608,11 +634,11 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
         href={`/admin/m/new?branchId=${activeBranchId}&date=${selectedDate}`}
         prefetch={false}
         aria-label="เพิ่มการจอง"
-        className="fixed bottom-6 z-30 rounded-full shadow-lg flex items-center justify-center text-white"
+        className="absolute bottom-6 z-10 rounded-full shadow-lg flex items-center justify-center text-white"
         style={{
           background: PRIMARY,
           width: 56, height: 56,
-          right: "max(1.5rem, calc((100vw - 28rem)/2 + 1.5rem))",
+          right: "1.5rem",
         }}
       >
         <Plus size={26} />
