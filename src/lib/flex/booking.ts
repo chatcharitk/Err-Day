@@ -119,15 +119,19 @@ function termsBlock(): unknown[] {
 export function buildBookingFlex(
   b: BookingFlexData,
   variant: BookingFlexVariant,
-  opts?: { oldStart?: string; oldEnd?: string },
+  opts?: { oldStart?: string; oldEnd?: string; oldDate?: Date },
 ): LineMessage {
-  const v          = VARIANTS[variant];
+  // A reschedule that moved the day says so in the banner and shows old → new.
+  const dayMoved   = variant === "rescheduled" && !!opts?.oldDate;
+  const v          = dayMoved
+    ? { ...VARIANTS.rescheduled, banner: "📅 เปลี่ยนวันนัดแล้ว", intro: "ทีมงานได้ปรับวันนัดของคุณใหม่แล้วนะคะ" }
+    : VARIANTS[variant];
   const greetName  = b.customer.nickname || b.customer.name;
   const staffName  = b.staff?.name ?? "ที่ว่างให้บริการ";
   const timeStr    = `${b.startTime} – ${b.endTime}`;
 
   const bodyRows: unknown[] = [
-    row("📅", formatDateTh(b.date)),
+    row("📅", dayMoved ? `${formatDateTh(opts!.oldDate!)} → ${formatDateTh(b.date)}` : formatDateTh(b.date)),
   ];
 
   // For reschedule, show old → new time explicitly; otherwise a single time row.

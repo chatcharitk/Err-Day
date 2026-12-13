@@ -178,6 +178,8 @@ export async function sendBookingTimeChanged(
   bookingId: string,
   oldStart:  string,
   oldEnd:    string,
+  /** Previous appointment day ("YYYY-MM-DD") — set when the day moved too. */
+  oldDay?:   string,
 ): Promise<void> {
   const b = await prisma.booking.findUnique({
     where:   { id: bookingId },
@@ -188,10 +190,15 @@ export async function sendBookingTimeChanged(
   const dateStr = b.date.toLocaleDateString("th-TH", {
     weekday: "long", day: "numeric", month: "short", year: "numeric",
   });
+  const oldDate = oldDay && oldDay !== b.date.toISOString().slice(0, 10)
+    ? new Date(`${oldDay}T12:00:00Z`) : undefined;
+  const oldDateStr = oldDate
+    ? oldDate.toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "short", year: "numeric" })
+    : null;
 
   // Customer notification — rich Flex card with Map + Reschedule buttons
   const r = await pushLine(b.customer.lineUserId, [
-    buildBookingFlex(b, "rescheduled", { oldStart, oldEnd }),
+    buildBookingFlex(b, "rescheduled", { oldStart, oldEnd, oldDate }),
   ]);
   if (!r.ok) console.error("[notify] time changed (customer) failed", bookingId, r.error);
   else        console.log("[notify] time changed (customer) sent",    bookingId);
@@ -209,10 +216,10 @@ export async function sendBookingTimeChanged(
     : `🎟️ สมาชิก: ❌ ไม่ใช่สมาชิก`;
 
   const staffText =
-`เปลี่ยนเวลานัด - ${branchShort}
+`${oldDate ? "เปลี่ยนวันนัด" : "เปลี่ยนเวลานัด"} - ${branchShort}
 
 👤 ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${b.customer.phone}
-📅 ${dateStr}
+📅 ${oldDateStr ? `${oldDateStr} → ` : ""}${dateStr}
 ⏰ ${oldStart}–${oldEnd} → ${b.startTime}–${b.endTime}
 💆 ${b.service.nameTh}
 👤 ${b.staff?.name ?? "ไม่ระบุช่าง"}

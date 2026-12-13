@@ -55,13 +55,31 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       ? receiptUrls.filter((u: unknown): u is string => typeof u === "string" && /^https?:\/\//.test(u)).slice(0, 20)
       : receiptUrl !== undefined ? (receiptUrl ? [receiptUrl] : []) : undefined;
 
+    if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
+      return NextResponse.json({ error: "วันที่ไม่ถูกต้อง" }, { status: 400 });
+    }
+
     // Capture previous fields we need to compare after the update (paidAt so a
     // receipt upload preserves an earlier payment time instead of re-stamping).
     const needsPrev = status !== undefined || startTime !== undefined || endTime !== undefined
+      || date !== undefined
       || !!receiptUrl || (Array.isArray(receiptUrls) && receiptUrls.length > 0) || paidAt !== undefined;
     const prev = needsPrev
-      ? await prisma.booking.findUnique({ where: { id }, select: { status: true, startTime: true, endTime: true, customerId: true, paidAt: true } })
+      ? await prisma.booking.findUnique({ where: { id }, select: { status: true, date: true, startTime: true, endTime: true, customerId: true, paidAt: true, couponCampaignId: true } })
       : null;
+
+    // Moving the day: only an open, unpaid, code-free appointment. A paid or
+    // finished one belongs to its sales day; a code booking holds a slot (and a
+    // validity window) of the day it was made for — remove the code first.
+    const prevDay = prev?.date.toISOString().slice(0, 10);
+    const dayMoved = date !== undefined && !!prev && String(date) !== prevDay;
+    if (dayMoved) {
+      const why = prev!.status === "CANCELLED" ? "คิวนี้ยกเลิกแล้ว"
+        : prev!.status === "COMPLETED" || prev!.paidAt ? "คิวนี้คิดเงินแล้ว เปลี่ยนวันไม่ได้"
+        : prev!.couponCampaignId ? "คิวนี้ใช้โค้ดสิทธิ์พิเศษ — เอาโค้ดออกก่อนจึงจะเปลี่ยนวันได้"
+        : null;
+      if (why) return NextResponse.json({ error: why }, { status: 409 });
+    }
 
     // Update extra staff if provided
     if (Array.isArray(extraStaffIds)) {
@@ -139,10 +157,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     // Notify customer + refresh the branch group's today-list when start time
-    // changes (admin reschedule). The group notice is a no-op for non-today or
-    // already-past slots.
-    if (prev && startTime !== undefined && startTime !== prev.startTime) {
-      after(() => sendBookingTimeChanged(booking.id, prev.startTime, prev.endTime)
+    // or the day changes (admin reschedule). The group notice is a no-op for
+    // non-today or already-past slots.
+    if (prev && ((startTime !== undefined && startTime !== prev.startTime) || dayMoved)) {
+      after(() => sendBookingTimeChanged(booking.id, prev.startTime, prev.endTime, dayMoved ? prevDay : undefined)
         .catch(e => console.error("[notify] time changed failed", e)));
       after(() => sendGroupBookingNotice(booking.id, "changed")
         .catch(e => console.error("[notify] group time changed failed", e)));

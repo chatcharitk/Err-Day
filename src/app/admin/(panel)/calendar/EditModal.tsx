@@ -54,6 +54,7 @@ export default function EditModal({
     id: booking.customer.id, name: booking.customer.name, phone: booking.customer.phone,
   });
   const [selectedBranch,  setSelectedBranch]  = useState(branchId);
+  const [date,            setDate]            = useState(booking.date.slice(0, 10));
   const [notes,           setNotes]           = useState(booking.notes ?? "");
   const [internalNotes,   setInternalNotes]   = useState(booking.internalNotes ?? "");
   const [saving,          setSaving]          = useState(false);
@@ -76,10 +77,10 @@ export default function EditModal({
   // existing customer — which used to price a member's service change at the
   // non-member rate.
   const [memberOnDate, setMemberOnDate] = useState(false);
-  async function fetchMemberOnDate(phone: string): Promise<boolean> {
+  async function fetchMemberOnDate(phone: string, day: string = date): Promise<boolean> {
     if (!phone) return false;
     try {
-      const r = await fetch(`/api/membership?phone=${encodeURIComponent(phone)}&date=${booking.date}`);
+      const r = await fetch(`/api/membership?phone=${encodeURIComponent(phone)}&date=${day}`);
       if (!r.ok) return false;
       return (await r.json())?.hasMemberPricing === true;
     } catch { return false; }
@@ -89,7 +90,7 @@ export default function EditModal({
     fetchMemberOnDate(selectedCustomer.phone).then(v => { if (!cancelled) setMemberOnDate(v); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCustomer.phone, booking.date]);
+  }, [selectedCustomer.phone, date]);
 
   useEffect(() => {
     fetch(`/api/services?branchId=${selectedBranch}`)
@@ -106,7 +107,7 @@ export default function EditModal({
           // package redemption, or manual adjustment that the plain list
           // price would silently clobber.
           if (selectedBranch !== branchId) {
-            setPrice(priceForService(match, memberOnDate, booking.date));
+            setPrice(priceForService(match, memberOnDate, date));
           }
         } else if (data.length > 0) {
           setBsId(data[0].id);
@@ -120,8 +121,28 @@ export default function EditModal({
     const svc = services.find(s => s.id === id);
     if (svc) {
       setEndTime(addMinutes(startTime, svc.duration));
-      setPrice(priceForService(svc, memberOnDate, booking.date));
+      setPrice(priceForService(svc, memberOnDate, date));
     }
+  }
+
+  // Only an open, unpaid appointment without a special code can change day —
+  // the server refuses the rest (a paid one belongs to its sales day; a code
+  // booking holds a slot of the day it was made for).
+  const canMoveDate = !paidAt && currentStatus !== "COMPLETED" && currentStatus !== "CANCELLED" && !coupon;
+  const dateMoved = date !== booking.date.slice(0, 10);
+
+  /** Promos and member rates follow the appointment day, so re-price on a move —
+   *  but only a price still equal to the automatic one for the old day (a manual,
+   *  package or discounted price stays as set). */
+  async function changeDate(next: string) {
+    if (!next || next === date) return;
+    const prevDate = date;
+    const svc = services.find(s => s.id === bsId);
+    const wasAuto = !!svc && price === priceForService(svc, memberOnDate, prevDate);
+    setDate(next);
+    const member = await fetchMemberOnDate(selectedCustomer.phone, next);
+    setMemberOnDate(member);
+    if (svc && wasAuto) setPrice(priceForService(svc, member, next));
   }
 
   /** Reassigning the booking to a different customer should re-price it for
@@ -131,7 +152,7 @@ export default function EditModal({
     setSelectedCustomer(v);
     if (v.id === booking.customer.id) return; // no actual reassignment — leave price alone
     const svc = services.find(s => s.id === bsId);
-    if (svc) fetchMemberOnDate(v.phone).then(m => setPrice(priceForService(svc, m, booking.date)));
+    if (svc) fetchMemberOnDate(v.phone).then(m => setPrice(priceForService(svc, m, date)));
   }
 
   function handleStartChange(t: string) {
@@ -205,6 +226,7 @@ export default function EditModal({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...(selectedSvc ? { serviceId: selectedSvc.service.id } : {}),
+        ...(dateMoved ? { date } : {}),
         startTime,
         endTime,
         totalPrice: price,
@@ -375,6 +397,25 @@ export default function EditModal({
               )}
             </div>
           )}
+          {/* Appointment day — move the booking to another day */}
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">วันที่นัด</label>
+            <input type="date" value={date} disabled={!canMoveDate}
+              onChange={e => { void changeDate(e.target.value); }}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B1D24]/30 disabled:bg-gray-50 disabled:text-gray-500" />
+            {!canMoveDate && (
+              <p className="text-[11px] text-gray-400 mt-1">
+                {coupon && !paidAt && currentStatus !== "COMPLETED" && currentStatus !== "CANCELLED"
+                  ? "คิวที่ใช้โค้ดสิทธิ์พิเศษ — เอาโค้ดออกก่อนจึงจะเปลี่ยนวันได้"
+                  : "คิวที่คิดเงินแล้วหรือยกเลิกแล้ว เปลี่ยนวันไม่ได้"}
+              </p>
+            )}
+            {dateMoved && (
+              <p className="text-[11px] mt-1 px-2 py-1 rounded-lg" style={{ background: "#FFF7ED", color: "#9A3412" }}>
+                ย้ายจากวันที่ {booking.date.slice(0, 10)} · ลูกค้าจะได้รับข้อความแจ้งทางไลน์ และราคาปรับตามโปร/ราคาสมาชิกของวันใหม่ (ถ้าไม่ได้แก้ราคาเอง)
+              </p>
+            )}
+          </div>
           <ServiceTimeFields services={services} serviceId={bsId} startTime={startTime} endTime={endTime}
             onServiceChange={handleServiceChange} onStartChange={handleStartChange} onEndChange={setEndTime} />
           {/* Customer — reassign the booking to a different customer */}

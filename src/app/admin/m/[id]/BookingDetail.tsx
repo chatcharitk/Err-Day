@@ -138,6 +138,8 @@ export default function BookingDetail({ booking: initial, branchServices, branch
   const [showTimeEditor, setShowTimeEditor] = useState(false);
   const [showCustomerSheet, setShowCustomerSheet] = useState(false);
   const [showBranchSheet, setShowBranchSheet] = useState(false);
+  const [showDateSheet, setShowDateSheet] = useState(false);
+  const [dateDraft, setDateDraft] = useState(initial.date.slice(0, 10));
   const [pickedCustomer, setPickedCustomer] = useState<CustomerValue>({
     id: initial.customerId, name: initial.customerName, phone: initial.customerPhone,
   });
@@ -309,6 +311,39 @@ export default function BookingDetail({ booking: initial, branchServices, branch
     }));
     setShowCustomerSheet(false);
     router.refresh();   // resync nickname / member status from the server
+  };
+
+  // Only an open, unpaid appointment without a special code can change day — the
+  // server refuses the rest (a paid one belongs to its sales day; a code booking
+  // holds a slot of the day it was made for).
+  const canMoveDate = b.status !== "COMPLETED" && b.status !== "CANCELLED" && !b.paidAt && !b.coupon;
+
+  // Move the appointment to another day. Promos and member rates follow the day,
+  // so re-price — but only a price still equal to the automatic one for the old
+  // day (a manual, package or discounted price stays as set).
+  const changeDate = async () => {
+    const next = dateDraft;
+    const oldDay = b.date.slice(0, 10);
+    if (!next || next === oldDay) { setShowDateSheet(false); return; }
+    let member = b.isMember;
+    try {
+      const r = await fetch(`/api/membership?phone=${encodeURIComponent(b.customerPhone)}&date=${next}`);
+      if (r.ok) member = (await r.json())?.hasMemberPricing === true;
+    } catch { /* keep the current member flag */ }
+    const svc = branchServices.find((s) => s.id === b.serviceId);
+    const addonsTotal = b.addons.reduce((s, a) => s + a.price, 0);
+    const priceOn = (day: string, isMember: boolean) => svc
+      ? resolveServicePrice({
+          serviceId: svc.id, appointmentDate: day,
+          listPrice: svc.price, memberPrice: computeMemberPrice(svc), isMember,
+        }) + addonsTotal
+      : null;
+    const newTotal = priceOn(oldDay, b.isMember) === b.totalPrice ? priceOn(next, member) : null;
+    const updated = await patch({ date: next, ...(newTotal != null ? { totalPrice: newTotal } : {}) });
+    if (!updated) return;
+    setB((x) => ({ ...x, date: next, isMember: member, ...(newTotal != null ? { totalPrice: newTotal } : {}) }));
+    setShowDateSheet(false);
+    router.refresh();
   };
 
   // Move the booking to a different branch; refresh reloads that branch's services/staff.
@@ -558,12 +593,13 @@ export default function BookingDetail({ booking: initial, branchServices, branch
 
           <Divider />
 
-          <Row label="วันที่">
-            <div className="flex-1">
+          <Row label="วันที่" onClick={canMoveDate ? () => { setDateDraft(b.date.slice(0, 10)); setShowDateSheet(true); } : undefined}>
+            <div className="flex items-center justify-between flex-1">
               <p className="text-sm flex items-center gap-1.5" style={{ color: TEXT }}>
                 <Calendar size={13} style={{ color: MUTED }} />
                 {formatDateThai(b.date)}
               </p>
+              {canMoveDate && <Pencil size={13} style={{ color: MUTED }} />}
             </div>
           </Row>
 
@@ -983,6 +1019,31 @@ export default function BookingDetail({ booking: initial, branchServices, branch
             >
               {busy && <Loader2 size={14} className="animate-spin" />}
               ย้ายการจอง
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {showDateSheet && (
+        <BottomSheet title="เปลี่ยนวันที่นัด" onClose={() => setShowDateSheet(false)}>
+          <div className="p-4 space-y-3">
+            <input
+              type="date"
+              value={dateDraft}
+              onChange={(e) => setDateDraft(e.target.value)}
+              className="w-full rounded-xl px-3 py-3 text-sm"
+              style={{ border: `1px solid ${BORDER}`, color: TEXT, background: "white" }}
+            />
+            <p className="text-xs" style={{ color: MUTED }}>
+              เวลานัดเดิมไม่เปลี่ยน · ลูกค้าจะได้รับข้อความแจ้งเปลี่ยนวันทางไลน์ · ราคาปรับตามโปร/ราคาสมาชิกของวันใหม่ (ถ้าไม่ได้แก้ราคาเอง)
+            </p>
+            <button
+              onClick={changeDate}
+              disabled={busy || !dateDraft}
+              className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
+              style={{ background: PRIMARY }}
+            >
+              ย้ายนัด
             </button>
           </div>
         </BottomSheet>
