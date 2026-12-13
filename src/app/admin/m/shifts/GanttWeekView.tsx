@@ -182,6 +182,14 @@ export default function GanttWeekView({
     }
   }
 
+  // touch-action is pan-y: a vertical swipe starting on a bar scrolls the page, and
+  // the browser then cancels our pointer. Drop the drag without saving anything.
+  function onPointerCancel(e: React.PointerEvent) {
+    if (dragRef.current?.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    setDrag(null);
+  }
+
   return (
     <div className="px-4 pt-2 space-y-3">
       {/* Legend */}
@@ -260,6 +268,7 @@ export default function GanttWeekView({
                         <div
                           onPointerMove={onPointerMove}
                           onPointerUp={onPointerUp}
+                          onPointerCancel={onPointerCancel}
                           className="absolute top-0 bottom-0 rounded-lg flex items-center overflow-hidden select-none"
                           style={{
                             left: `${pct(entry.start)}%`,
@@ -267,7 +276,7 @@ export default function GanttWeekView({
                             background: colorFor(staffIdx),
                             opacity: entry.dragging ? 0.92 : 1,
                             boxShadow: entry.dragging ? "0 3px 10px rgba(0,0,0,0.25)" : "none",
-                            touchAction: "none",
+                            touchAction: "pan-y",
                             zIndex: entry.dragging ? 5 : 1,
                           }}
                         >
@@ -275,13 +284,13 @@ export default function GanttWeekView({
                           <div
                             onPointerDown={e => beginDrag(e, "resize-start", s, date, entry.shift)}
                             className="absolute left-0 top-0 bottom-0"
-                            style={{ width: 16, touchAction: "none" }}
+                            style={{ width: 16, touchAction: "pan-y" }}
                           />
                           {/* move (body) */}
                           <div
                             onPointerDown={e => beginDrag(e, "move", s, date, entry.shift)}
                             className="flex-1 h-full flex items-center px-2 min-w-0"
-                            style={{ touchAction: "none" }}
+                            style={{ touchAction: "pan-y" }}
                           >
                             <span className="text-[10.5px] font-semibold text-white truncate">
                               {s.name} <span style={{ opacity: 0.85, fontWeight: 500 }}>{fmtMin(entry.start)}–{fmtMin(entry.end)}</span>
@@ -291,7 +300,7 @@ export default function GanttWeekView({
                           <div
                             onPointerDown={e => beginDrag(e, "resize-end", s, date, entry.shift)}
                             className="absolute right-0 top-0 bottom-0"
-                            style={{ width: 16, touchAction: "none" }}
+                            style={{ width: 16, touchAction: "pan-y" }}
                           />
                         </div>
                       )}

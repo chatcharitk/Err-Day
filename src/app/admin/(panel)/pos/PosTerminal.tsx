@@ -738,9 +738,9 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
             ))}
           </div>
 
-          {/* Cart items — keeps room for a row or two on short screens (iPad); the
-              whole column then scrolls instead of the cart shrinking to nothing. */}
-          <div className="flex-1 min-h-[240px] overflow-y-auto px-5 py-4">
+          {/* Cart items — grows with the cart; only the column scrolls. A second
+              scroll box in here traps the swipe on the iPad. */}
+          <div className="flex-1 shrink-0 basis-auto px-5 py-4">
             <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: "#8B1D24" }}>
               รายการ {cart.length > 0 && `(${cart.reduce((s, i) => s + i.qty, 0)})`}
             </p>
