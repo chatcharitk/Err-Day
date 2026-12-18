@@ -419,7 +419,10 @@ function fmtGroupBookingLine(b: GroupBooking): string {
     .map(item => item.addon.nameTh || item.addon.name)
     .filter(Boolean)
     .join(", ");
-  const note = b.internalNotes?.trim();
+  // The stored coupon note is "🎟 โค้ด FREEFLOW (ชื่อแคมเปญ)" (couponNote); the
+  // group list only needs the code. The saved note itself stays as is, because
+  // removing a code from a booking matches on the full text.
+  const note = b.internalNotes?.trim().replace(/^🎟 โค้ด (\S+) \(.*?\)(?= · ใส่โดย |$)/gmu, "🎟 $1");
   return `${b.startTime} : ${name} - ${price}`
     + (addonNames ? ` - เสริม: ${addonNames}` : "")
     + (note ? ` - ${note}` : "");
