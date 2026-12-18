@@ -2,10 +2,8 @@
  * BrandLogo — renders the err·day logo.
  *
  * Props:
- *   light  — white text version (for use on dark/red backgrounds)
- *            The actual logo image has a white background so it can only
- *            be used on light backgrounds; on red/dark backgrounds the
- *            white text variant is rendered instead.
+ *   light  — white transparent artwork for dark/red backgrounds; the default
+ *            is the red logo, whose file has a white background.
  *   size   — "sm" | "md" | "lg" | "xl"  (default "md")
  *   className — extra tailwind / style classes
  */
@@ -26,27 +24,31 @@ const HEIGHT_MAP = {
   xl: 64,
 };
 
-// Fallback text sizes when rendering the white variant
-const TEXT_SIZE_MAP = {
-  sm: "text-lg",
-  md: "text-2xl",
-  lg: "text-4xl",
-  xl: "text-5xl",
+// The white artwork is cropped tight (1000×279), so it reads larger at the same height
+const WHITE_HEIGHT_MAP = {
+  sm: 18,
+  md: 26,
+  lg: 34,
+  xl: 46,
 };
 
 export default function BrandLogo({ light = false, size = "md", className = "" }: BrandLogoProps) {
   const h = HEIGHT_MAP[size];
 
-  // On red/dark backgrounds use white text (image has white bg so can't be used here)
   if (light) {
+    const height = WHITE_HEIGHT_MAP[size];
+    const width = Math.round(height * 1000 / 279);
     return (
-      <span
-        className={`${TEXT_SIZE_MAP[size]} font-[family-name:var(--font-brand)] font-[500] tracking-tight leading-none select-none ${className}`}
-        style={{ color: "#ffffff" }}
-        aria-label="err.day"
-      >
-        err<span style={{ letterSpacing: "0.05em", opacity: 0.8 }}>·</span>day
-      </span>
+      <Image
+        src="/brand/logo-white.png"
+        alt="err.day"
+        width={width}
+        height={height}
+        className={`inline-block max-w-none select-none ${className}`}
+        style={{ width, height }}
+        unoptimized
+        priority
+      />
     );
   }
 

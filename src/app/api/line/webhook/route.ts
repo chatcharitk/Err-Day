@@ -8,6 +8,9 @@
  *     ("คำทำนาย <English card name>"). This is what the printed QR codes
  *     send when scanned.
  *
+ *   ✓ "Call the salon" card when a one-to-one chat sends the rich-menu
+ *     contact keyword (see lib/flex/contact.ts).
+ *
  *   ✗ For ANY other message (regular customer chat, stickers, photos,
  *     unrelated text), the webhook stays SILENT. Staff continue to reply
  *     manually — there is no AI auto-reply, no fallback message, nothing.
@@ -26,6 +29,7 @@ import { prisma } from "@/lib/prisma";
 import { replyLine } from "@/lib/line-messaging";
 import { findCardByKeyword } from "@/lib/flex/tarot-cards";
 import { buildTarotFlex, buildReviewFlex } from "@/lib/flex/tarot";
+import { buildContactFlex, isContactKeyword } from "@/lib/flex/contact";
 import { notifyNewMessage, recordLineInbound, saveInboundImage } from "@/lib/inbox";
 import { draftReply } from "@/lib/inbox-ai";
 import { branchIdForGroup } from "@/lib/line-groups";
@@ -101,7 +105,8 @@ async function processEvent(event: LineEvent): Promise<void> {
 /** Save a customer's chat message to the AI inbox; the reply draft runs after the 200 OK. */
 async function recordInbox(event: LineEvent): Promise<void> {
   if (event.type !== "message" || event.source?.type !== "user") return;
-  // Printed tarot-QR keywords already get their automatic reply — not a chat.
+  // Rich-menu and printed tarot-QR keywords already get their automatic reply — not a chat.
+  if (event.message?.type === "text" && isContactKeyword(event.message.text ?? "")) return;
   if (event.message?.type === "text" && findCardByKeyword(event.message.text?.trim() ?? "")) return;
   try {
     const saved = await recordLineInbound(event);
@@ -124,7 +129,7 @@ async function recordInbox(event: LineEvent): Promise<void> {
 }
 
 async function processReply(event: LineEvent, userId: string | undefined): Promise<void> {
-  // Narrow reply rule: ONLY tarot keywords. Everything else is silent.
+  // Narrow reply rule: ONLY the keywords below. Everything else is silent.
   if (event.type !== "message")               return;
   if (event.message?.type !== "text")         return;
   if (!event.replyToken)                      return;
@@ -137,6 +142,17 @@ async function processReply(event: LineEvent, userId: string | undefined): Promi
   if (groupId && /^(groupid|group\s*id|ไอดีกลุ่ม|\/id)$/i.test(text)) {
     console.log(`[webhook] group id requested: ${groupId}`);
     await replyLine(event.replyToken, [{ type: "text", text: `Group ID:\n${groupId}` }]);
+    return;
+  }
+
+  if (event.source?.type === "user" && isContactKeyword(text)) {
+    try {
+      const branches = await prisma.branch.findMany({ where: { isActive: true }, select: { name: true, phone: true }, orderBy: { createdAt: "asc" } });
+      const result = await replyLine(event.replyToken, [buildContactFlex(branches)]);
+      if (!result.ok) console.error("[webhook] contact reply failed:", result.error);
+    } catch (e) {
+      console.error("[webhook] contact reply error:", e);
+    }
     return;
   }
 

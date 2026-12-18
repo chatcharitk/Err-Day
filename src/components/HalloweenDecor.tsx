@@ -1,5 +1,6 @@
 "use client";
 
+import { ChristmasStrip } from "@/components/ChristmasDecor";
 import { useLang } from "@/components/LanguageProvider";
 import { useSeasonalTheme } from "@/hooks/useSeasonalTheme";
 
@@ -51,11 +52,12 @@ export function HalloweenBats() {
 
 /**
  * Slim festive band for the standalone booking pages, which keep their normal
- * colours. Renders nothing outside the Halloween window.
+ * colours. Shows the Christmas band in that season, and nothing between seasons.
  */
 export function HalloweenStrip() {
   const theme = useSeasonalTheme();
   const { lang } = useLang();
+  if (theme === "christmas") return <ChristmasStrip lang={lang} />;
   if (theme !== "halloween") return null;
   return (
     <div className="hw-strip" role="note">

@@ -10,7 +10,10 @@ import { useLang } from "@/components/LanguageProvider";
 import { LangSwitcher } from "@/components/LangSwitcher";
 import { RescheduleModal, type ReschedulableBooking } from "@/app/my-bookings/MyBookingsClient";
 import { useSeasonalTheme } from "@/hooks/useSeasonalTheme";
+import { tarotImagePath } from "@/lib/seasonal-theme";
 import { useHairFortune } from "@/hooks/useHairFortune";
+import BrandLogo from "@/components/BrandLogo";
+import { ChristmasTree, FairyLights, Snow } from "@/components/ChristmasDecor";
 import { Cobweb, HalloweenBats, Pumpkin } from "@/components/HalloweenDecor";
 import { VOTE_EVENT, candidateInitial, votePhaseAt } from "@/lib/staff-vote";
 import CouponWallet from "@/components/CouponWallet";
@@ -107,8 +110,10 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
   const { lang } = useLang();
   const u = HUB_UI[lang];
   const fortune = useHairFortune(liff.profile?.userId);
-  const halloween = useSeasonalTheme() === "halloween";
-  const hubClass = `customer-hub${halloween ? " theme-halloween" : ""}`;
+  const season = useSeasonalTheme();
+  const halloween = season === "halloween";
+  const christmas = season === "christmas";
+  const hubClass = `customer-hub${season ? ` theme-${season}` : ""}`;
   const [openedAt] = useState(() => Date.now());
   const scrollRef = useRef<HTMLDivElement>(null);
   // ?tab=book / ?tab=vote / ?tab=tarot deep-link a tab (e.g. https://liff.line.me/<id>/?tab=vote).
@@ -262,7 +267,7 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
   if (!liff.ready) return <div className="hub-loading"><span /><p>{u.preparing}</p></div>;
   if (!liff.isLoggedIn || !liff.profile) return (
     <main className={`${hubClass} hub-login`}>
-      <header className="hub-header">{halloween && <HalloweenBats />}<span className="hub-logo">err<span>·</span>day</span><LangSwitcher /></header>
+      <header className="hub-header">{halloween && <HalloweenBats />}{christmas && <Snow />}<BrandLogo light className="hub-logo" /><LangSwitcher /></header>
       <section>
         <span className="login-mark">LINE</span>
         <p>{u.loginIntro}</p>
@@ -284,7 +289,8 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
     <main className={hubClass}>
       <header className="hub-header">
         {halloween && <HalloweenBats />}
-        <span className="hub-logo">err<span>·</span>day</span>
+        {christmas && <Snow />}
+        <BrandLogo light className="hub-logo" />
         <div className="hub-profile">
           <LangSwitcher />
           {liff.isLoggedIn && <span className="line-pill"><i /> LINE</span>}
@@ -295,7 +301,8 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
         {tab === "home" && <>
           <section className="welcome">
             {halloween && <><Cobweb className="hw-cobweb" /><Pumpkin className="hw-pumpkin" /></>}
-            <div className="welcome-copy"><p>{halloween ? "HALLOWEEN MONTH" : "WELCOME BACK"}</p><h1>{u.hello} {displayName}</h1>{customer?.phone && <span>{customer.phone}</span>}</div>
+            {christmas && <><Snow /><FairyLights /><ChristmasTree className="xm-tree" /></>}
+            <div className="welcome-copy"><p>{halloween ? "HALLOWEEN MONTH" : christmas ? "HAPPY HOLIDAYS" : "WELCOME BACK"}</p><h1>{u.hello} {displayName}</h1>{customer?.phone && <span>{customer.phone}</span>}</div>
             {liff.profile.pictureUrl ? <Image src={liff.profile.pictureUrl} alt="" width={64} height={64} className="hub-avatar welcome-avatar" unoptimized /> : <span className="hub-avatar hub-initial welcome-avatar">{displayName[0]}</span>}
           </section>
           <div className="welcome-wave" />
@@ -325,7 +332,7 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
           </section>}
 
           <section className="hub-section"><button type="button" className="tarot-teaser" onClick={() => setTab("tarot")}>
-            <span className="mini-card">{fortune.card ? <Image src={`/tarot/${fortune.card.image}`} alt="" width={54} height={86} /> : <Sparkles />}</span>
+            <span className="mini-card">{fortune.card ? <Image src={tarotImagePath(fortune.card.image, season)} alt="" width={54} height={86} /> : <Sparkles />}</span>
             <span><small>{u.tarotTab}</small><strong>{fortune.card ? fortune.card.title[lang] : u.tarotNew}</strong><em>{fortune.card ? u.tarotOpened : u.tarotNewHint}</em></span><b>›</b>
           </button></section>
 

@@ -24,7 +24,7 @@ const TAROT_ART_VERSION = "2";
 export function buildTarotFlex(card: TarotCard): LineMessage {
   // URL-encode the filename so spaces ("Wheel of Fortune.png") and other
   // characters work in LINE — which fetches the URL strictly.
-  // Halloween season swaps in the Halloween deck (see seasonal-theme.ts).
+  // A season swaps in its own deck (see seasonal-theme.ts).
   const artPath  = tarotImagePath(card.image, seasonalThemeAt(new Date()))
     .split("/").map(encodeURIComponent).join("/");
   const imageUrl = `${APP_HOST}${artPath}?v=${TAROT_ART_VERSION}`;

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { getLiff } from "@/lib/liff-client";
 import { HAIR_FORTUNES, dealFortunes, fortuneById, fortuneDay, luckyNumber, type HairFortune as Fortune } from "@/lib/hair-fortune";
 import type { HairFortuneState } from "@/hooks/useHairFortune";
+import { useSeasonalTheme } from "@/hooks/useSeasonalTheme";
+import { tarotImagePath } from "@/lib/seasonal-theme";
 import css from "./HairFortune.module.css";
 
 type Lang = "th" | "en";
@@ -31,7 +33,6 @@ const UI = {
   },
 } as const;
 
-const art = (f: Fortune) => `/tarot/${f.image}`;
 
 /** Let the customer choose who to send it to; nothing is sent without that. */
 async function shareFortune(text: string) {
@@ -54,6 +55,8 @@ async function shareFortune(text: string) {
 export default function HairFortune({ userId, lang, fortune, onBook }: {
   userId: string; lang: Lang; fortune: HairFortuneState; onBook: () => void;
 }) {
+  const season = useSeasonalTheme();
+  const art = (f: Fortune) => tarotImagePath(f.image, season);
   const t = UI[lang];
   const { today, draws, card, streak, collected, open } = fortune;
   const deal = useMemo(() => dealFortunes(userId, today, draws), [userId, today, draws]);
@@ -99,7 +102,7 @@ export default function HairFortune({ userId, lang, fortune, onBook }: {
   }
 
   return (
-    <section className={css.page} ref={top}>
+    <section className={`${css.page}${season === "christmas" ? ` ${css.christmas}` : ""}`} ref={top}>
       <header className={css.head}>
         <h1>{t.title}</h1>
         <p>{t.intro}</p>
@@ -115,7 +118,7 @@ export default function HairFortune({ userId, lang, fortune, onBook }: {
                 style={{ "--i": i - 2, "--d": Math.abs(i - 2) } as CSSProperties}
                 className={`${css.back}${pending?.id === f.id ? ` ${css.chosen}` : ""}`}
                 onClick={() => { setLine(0); setPending({ id: f.id, day: today }); }}>
-                <CatFace />
+                <CatFace santa={season === "christmas"} />
               </button>
             ))}
           </div>
@@ -174,11 +177,12 @@ export default function HairFortune({ userId, lang, fortune, onBook }: {
   );
 }
 
-function CatFace() {
+function CatFace({ santa }: { santa: boolean }) {
   return (
     <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M9 22 10 8l9 6a20 20 0 0 1 10 0l9-6 1 14c1 11-6 18-15 18S8 33 9 22Z" />
       <path d="M16 25c1.5-2 4-2 5.5 0M26.5 25c1.5-2 4-2 5.5 0M22.5 30h3L24 32l-1.5-2ZM24 32c-1 2-3 2-4 1M24 32c1 2 3 2 4 1M5 27l6 1M5 33l6-1M43 27l-6 1M43 33l-6-1" />
+      {santa && <g stroke="none"><path d="M13 13C15 3 27-3 38 3c3 2 4 5 4 8l-5-2-2 4z" fill="#d8404b" /><rect x="11" y="10" width="26" height="6" rx="3" fill="#fff" /><circle cx="42" cy="12" r="3.4" fill="#fff" /></g>}
     </svg>
   );
 }
