@@ -4,16 +4,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CalendarDays, Check, Clock3, CreditCard, MapPin, Sparkles, Star, Trash2, Vote, X } from "lucide-react";
+import { AlertCircle, CalendarDays, Check, Clock3, CreditCard, MapPin, Sparkles, Trash2, Vote, X } from "lucide-react";
 import { useLiff } from "@/hooks/useLiff";
 import { useLang } from "@/components/LanguageProvider";
 import { LangSwitcher } from "@/components/LangSwitcher";
 import { RescheduleModal, type ReschedulableBooking } from "@/app/my-bookings/MyBookingsClient";
 import { useSeasonalTheme } from "@/hooks/useSeasonalTheme";
-import { tarotImagePath } from "@/lib/seasonal-theme";
+import { useHairFortune } from "@/hooks/useHairFortune";
 import { Cobweb, HalloweenBats, Pumpkin } from "@/components/HalloweenDecor";
 import { VOTE_EVENT, candidateInitial, votePhaseAt } from "@/lib/staff-vote";
 import CouponWallet from "@/components/CouponWallet";
+import HairFortune from "@/components/HairFortune";
 
 type Tab = "home" | "book" | "history" | "tarot" | "vote";
 type VoteCandidate = { id: string; name: string; photoUrl: string | null };
@@ -29,16 +30,6 @@ type MembershipData = {
   packages?: Array<{ id: string; nameTh: string; memberPricing?: boolean; expiresAt: string; usagesUsed: number; usagesLeft: number | null; usageLimit: number }>;
 };
 type Customer = { name: string; nickname?: string | null; phone: string; dateOfBirth?: string | null };
-type Reading = { love: string; career: string; finance: string };
-
-const DECK = [
-  { id: 74, name: "The Star", th: "ดาวแห่งความหวัง", image: "The-Star.png" },
-  { id: 75, name: "The Moon", th: "จันทราแห่งสัญชาตญาณ", image: "The-Moon.png" },
-  { id: 76, name: "The Sun", th: "สุริยะแห่งความสำเร็จ", image: "The-Sun.png" },
-  { id: 63, name: "The Lovers", th: "คู่รักแห่งการเลือก", image: "The-Lovers.png" },
-  { id: 67, name: "Wheel of Fortune", th: "วงล้อแห่งโชคชะตา", image: "Wheel of Fortune.png" },
-  { id: 58, name: "The Magician", th: "นักมายาแห่งพลัง", image: "The-Magician.png" },
-] as const;
 
 const STATUS: Record<"th" | "en", Record<string, string>> = {
   th: { PENDING: "รอยืนยัน", CONFIRMED: "ยืนยันแล้ว", COMPLETED: "เสร็จสิ้น", CANCELLED: "ยกเลิกแล้ว", NO_SHOW: "ไม่มาตามนัด" },
@@ -51,13 +42,13 @@ const HUB_UI = {
     preparing: "กำลังเตรียมพื้นที่ของคุณ...", loading: "กำลังโหลดข้อมูลของคุณ...", loadFailed: "โหลดข้อมูลไม่สำเร็จ", retry: "ลองใหม่",
     hello: "สวัสดี", active: "ใช้งานได้", expired: "หมดอายุ", member: "สมาชิก err.day",
     daysLeft: "สมาชิกเหลืออีก", days: "วัน", expires: "หมดอายุ", noExpiry: "ไม่กำหนด", uses: "ครั้ง", usesRemaining: "ครั้งที่ยังใช้ได้", totalUses: "ทั้งหมด", usedUses: "ใช้ไปแล้ว", unlimitedUses: "ใช้ได้ไม่จำกัด", memberPricing: "พร้อมสิทธิ์ราคาสมาชิก",
-    noPlan: "ยังไม่มีสมาชิกหรือแพ็กเกจ", noPlanText: "สมัครสมาชิกเพื่อรับราคาพิเศษและสิทธิประโยชน์จาก err.day", viewPlans: "ดูแพ็กเกจสมาชิก",
+    noPlan: "ยังไม่มีสมาชิกหรือแพ็กเกจ", noPlanText: "สมัครสมาชิกเพื่อรับราคาพิเศษและสิทธิประโยชน์จาก err.day", viewPlans: "สมัครสมาชิก",
     book: "จองคิว", bookHint: "เลือกสาขาและเวลาที่สะดวก", startBooking: "เริ่มจอง",
     next: "นัดหมายถัดไป", viewAll: "ดูทั้งหมด", manage: "จัดการนัดหมาย", cancel: "ยกเลิกนัดหมาย", noUpcoming: "ยังไม่มีนัดหมายที่กำลังจะมาถึง", bookNow: "จองคิวเลย",
-    comingSoon: "ดูดวง เร็ว ๆ นี้", tarotSoon: "ฟีเจอร์ดูดวงกำลังเตรียมเปิดให้บริการ", soon: "เร็ว ๆ นี้",
+    tarotNew: "หมอแมวรอทายผมอยู่", tarotNewHint: "แตะเปิดไพ่ฟรี วันละใบ", tarotOpened: "แตะเพื่ออ่านอีกครั้ง", soon: "เร็ว ๆ นี้",
     chooseBranch: "เลือกสาขาเพื่อจองคิว", chooseBranchHint: "เลือกสาขาที่สะดวก แล้วทำรายการจองในขั้นตอนถัดไป", chooseThisBranch: "เลือกสาขานี้",
     history: "จัดการการจอง", historyHint: "ดูและแก้ไขนัดหมายที่กำลังจะมาถึง พร้อมตรวจสอบประวัติการจอง", upcomingSection: "การจองที่กำลังจะมาถึง", historySection: "ประวัติการจอง", noHistory: "ยังไม่มีประวัติการจอง",
-    memberTab: "สมาชิก", bookTab: "จองคิว", historyTab: "จัดการการจอง", tarotTab: "ดูดวง",
+    memberTab: "สมาชิก", bookTab: "จองคิว", historyTab: "จัดการการจอง", tarotTab: "ดวงผม",
     cancelTitle: "ยืนยันการยกเลิกนัดหมาย?", cancelText: "นัดหมายนี้จะถูกยกเลิกและไม่สามารถย้อนกลับได้", keep: "เก็บนัดหมายไว้", confirmCancel: "ยืนยันยกเลิก", cancelling: "กำลังยกเลิก...",
     contactTitle: "กรุณาติดต่อแอดมิน", contactText: "ไม่สามารถยกเลิกออนไลน์ภายใน 30 นาทีก่อนเวลานัด กรุณาติดต่อร้านเพื่อขอความช่วยเหลือ", close: "ปิด", call: "โทรหาร้าน",
     cancelError: "ไม่สามารถยกเลิกนัดหมายได้ กรุณาลองใหม่อีกครั้ง",
@@ -67,13 +58,13 @@ const HUB_UI = {
     preparing: "Preparing your space...", loading: "Loading your information...", loadFailed: "Unable to load your information", retry: "Try again",
     hello: "Hello", active: "Active", expired: "Expired", member: "err.day Member",
     daysLeft: "Membership remaining", days: "days", expires: "Expires", noExpiry: "No expiry", uses: "uses", usesRemaining: "uses remaining", totalUses: "total", usedUses: "used", unlimitedUses: "Unlimited uses", memberPricing: "Member pricing included",
-    noPlan: "No membership or package yet", noPlanText: "Join to enjoy member pricing and err.day benefits.", viewPlans: "View membership plans",
+    noPlan: "No membership or package yet", noPlanText: "Join to enjoy member pricing and err.day benefits.", viewPlans: "Become a member",
     book: "Book an appointment", bookHint: "Choose a branch and convenient time", startBooking: "Book now",
     next: "Next appointment", viewAll: "View all", manage: "Manage appointment", cancel: "Cancel appointment", noUpcoming: "You have no upcoming appointments", bookNow: "Book now",
-    comingSoon: "Tarot coming soon", tarotSoon: "We’re preparing the tarot experience for you.", soon: "Coming soon",
+    tarotNew: "Dr. Meow is waiting for you", tarotNewHint: "Open one free card a day", tarotOpened: "Tap to read it again", soon: "Coming soon",
     chooseBranch: "Choose a branch", chooseBranchHint: "Select your preferred branch to continue booking.", chooseThisBranch: "Choose this branch",
     history: "Manage bookings", historyHint: "View and edit upcoming appointments, and review booking history.", upcomingSection: "Upcoming bookings", historySection: "Booking history", noHistory: "No booking history yet",
-    memberTab: "Member", bookTab: "Book", historyTab: "Manage bookings", tarotTab: "Tarot",
+    memberTab: "Member", bookTab: "Book", historyTab: "Manage bookings", tarotTab: "Fortune",
     cancelTitle: "Cancel this appointment?", cancelText: "This appointment will be cancelled and cannot be restored.", keep: "Keep appointment", confirmCancel: "Cancel appointment", cancelling: "Cancelling...",
     contactTitle: "Please contact the salon", contactText: "Online cancellation is unavailable within 30 minutes of your appointment. Please contact the salon for assistance.", close: "Close", call: "Call salon",
     cancelError: "We couldn’t cancel this appointment. Please try again.",
@@ -110,20 +101,21 @@ function bookingStartsAt(dateValue: string, startTime: string) {
   return Date.parse(`${localDate}T${localTime}+07:00`);
 }
 
-export default function CustomerHub({ branches, tarotEnabled }: { branches: Branch[]; tarotEnabled: boolean }) {
+export default function CustomerHub({ branches }: { branches: Branch[] }) {
   const searchParams = useSearchParams();
   const liff = useLiff();
   const { lang } = useLang();
   const u = HUB_UI[lang];
+  const fortune = useHairFortune(liff.profile?.userId);
   const halloween = useSeasonalTheme() === "halloween";
   const hubClass = `customer-hub${halloween ? " theme-halloween" : ""}`;
   const [openedAt] = useState(() => Date.now());
   const scrollRef = useRef<HTMLDivElement>(null);
-  // ?tab=book / ?tab=vote deep-link a tab (e.g. https://liff.line.me/<id>/?tab=vote).
+  // ?tab=book / ?tab=vote / ?tab=tarot deep-link a tab (e.g. https://liff.line.me/<id>/?tab=vote).
   // LIFF delivers the query after the hub has mounted (liff.state → router.replace),
   // so follow later changes of the param too, not just the first render.
   const tabParam = searchParams.get("tab");
-  const linkedTab = (t: string | null): Tab | null => t === "book" || t === "vote" ? t : null;
+  const linkedTab = (t: string | null): Tab | null => t === "book" || t === "vote" || t === "tarot" ? t : null;
   const [tab, setTab] = useState<Tab>(() => linkedTab(tabParam) ?? "home");
   const [seenTabParam, setSeenTabParam] = useState(tabParam);
   if (tabParam !== seenTabParam) {
@@ -134,10 +126,6 @@ export default function CustomerHub({ branches, tarotEnabled }: { branches: Bran
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [membership, setMembership] = useState<MembershipData | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [selected, setSelected] = useState<number[]>([]);
-  const [reading, setReading] = useState<Reading | null>(null);
-  const [readingError, setReadingError] = useState("");
-  const [readingBusy, setReadingBusy] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState("");
   const [cancelDialog, setCancelDialog] = useState<"confirm" | "contact" | null>(null);
@@ -271,30 +259,6 @@ export default function CustomerHub({ branches, tarotEnabled }: { branches: Bran
     }
   }
 
-  function toggleCard(id: number) {
-    setReading(null); setReadingError("");
-    setSelected(current => current.includes(id) ? current.filter(x => x !== id) : current.length < 3 ? [...current, id] : current);
-  }
-
-  async function reveal() {
-    if (selected.length !== 3) return;
-    setReadingBusy(true); setReadingError(""); setReading(null);
-    try {
-      const response = await fetch("/api/tarot", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          love: selected[0], career: selected[1], finance: selected[2],
-          lineAccessToken: liff.accessToken,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || data.error || "ไม่สามารถเปิดคำทำนายได้");
-      setReading(data);
-    } catch (error) {
-      setReadingError(error instanceof Error ? error.message : "ไม่สามารถเปิดคำทำนายได้");
-    } finally { setReadingBusy(false); }
-  }
-
   if (!liff.ready) return <div className="hub-loading"><span /><p>{u.preparing}</p></div>;
   if (!liff.isLoggedIn || !liff.profile) return (
     <main className={`${hubClass} hub-login`}>
@@ -360,13 +324,17 @@ export default function CustomerHub({ branches, tarotEnabled }: { branches: Bran
             </button>
           </section>}
 
+          <section className="hub-section"><button type="button" className="tarot-teaser" onClick={() => setTab("tarot")}>
+            <span className="mini-card">{fortune.card ? <Image src={`/tarot/${fortune.card.image}`} alt="" width={54} height={86} /> : <Sparkles />}</span>
+            <span><small>{u.tarotTab}</small><strong>{fortune.card ? fortune.card.title[lang] : u.tarotNew}</strong><em>{fortune.card ? u.tarotOpened : u.tarotNewHint}</em></span><b>›</b>
+          </button></section>
+
           <CouponWallet accessToken={liff.accessToken} lang={lang} />
 
           <section className="hub-section"><div className="section-heading"><div><h2>{u.next}</h2><p>Next appointment</p></div><button onClick={() => setTab("history")}>{u.viewAll}</button></div>
             {upcoming ? <article className="appointment"><div className="appointment-title"><div><h3>{lang === "th" ? upcoming.service.nameTh || upcoming.service.name : upcoming.service.name}</h3><p>{upcoming.service.category}</p></div><span>{STATUS[lang][upcoming.status] || upcoming.status}</span></div><p><MapPin /> {upcoming.branch.name}</p><p><CalendarDays /> {displayDate(upcoming.date, lang)}</p><p><Clock3 /> {upcoming.startTime} — {upcoming.endTime} {lang === "th" ? "น." : ""}</p><div className="appointment-actions"><button className="manage-appointment" type="button" onClick={() => setEditing(upcoming)}>{u.manage}</button><button type="button" onClick={() => requestCancellation(upcoming)}><Trash2 />{u.cancel}</button></div></article> : <div className="empty-appointment"><CalendarDays /><p>{u.noUpcoming}</p><button onClick={() => setTab("book")}>{u.bookNow}</button></div>}
           </section>
 
-          <section className="hub-section"><button className={`tarot-teaser${tarotEnabled ? "" : " coming-soon"}`} disabled={!tarotEnabled} onClick={() => setTab("tarot")}><span className="mini-card"><Star /></span><span><small>{tarotEnabled ? "DAILY READING" : "COMING SOON"}</small><strong>{tarotEnabled ? (lang === "th" ? "ดวงวันนี้ของคุณ" : "Your daily reading") : u.comingSoon}</strong><em>{tarotEnabled ? (lang === "th" ? "เลือกไพ่ 3 ใบ เพื่ออ่านความรัก การงาน และการเงิน" : "Choose 3 cards for love, career, and finance") : u.tarotSoon}</em></span>{tarotEnabled ? <b>›</b> : <b className="soon-badge">{u.soon}</b>}</button></section>
         </>}
 
         {tab === "book" && <section className="hub-section tab-page"><small>BOOK AN APPOINTMENT</small><h1>{u.chooseBranch}</h1><p>{u.chooseBranchHint}</p><div className="branch-list">{branches.map(branch => <article key={branch.id}><div><h2>{branch.name}</h2><p><MapPin /> {branch.address}</p></div>{branch.bookingEnabled ? <Link href={`/book/${branch.id}`}>{u.chooseThisBranch}</Link> : <span>{u.soon}</span>}</article>)}</div></section>}
@@ -400,13 +368,7 @@ export default function CustomerHub({ branches, tarotEnabled }: { branches: Bran
           {voteState && voteState.candidates.length === 0 && <p className="vote-note">{vu.none}</p>}
         </section>}
 
-        {tab === "tarot" && <section className="tarot-page"><div className="tarot-title"><span>✦ ERR.DAY TAROT ✦</span><h1>ดูดวงแบบละเอียด</h1><p>เลือกไพ่ตามความรู้สึก 3 ใบ สำหรับความรัก การงาน และการเงิน</p></div>
-          {customer?.dateOfBirth && <div className="birthday"><span>วันเกิดของคุณ</span><strong>{displayDate(customer.dateOfBirth, lang)}</strong><small>บันทึกไว้จากโปรไฟล์สมาชิก</small></div>}
-          <div className="deck-box"><div className="step-title"><b>1</b><span>เลือกไพ่ 3 ใบ</span><em>{selected.length}/3</em></div><p>ลำดับที่เลือก: ความรัก · การงาน · การเงิน</p><div className="tarot-deck">{DECK.map(card => { const order = selected.indexOf(card.id); return <button type="button" key={card.id} onClick={() => toggleCard(card.id)} className={order >= 0 ? "selected" : ""} aria-label={`เลือกไพ่ ${card.name}`} aria-pressed={order >= 0}><span className="card-back">✦</span><span className="card-front"><Image src={tarotImagePath(card.image, halloween ? "halloween" : null)} alt={card.name} fill sizes="100px" /><i>{card.name}</i></span>{order >= 0 && <b>{order + 1}</b>}</button>})}</div></div>
-          <button className="reveal" disabled={selected.length !== 3 || readingBusy} onClick={reveal}><Sparkles /> {readingBusy ? "กำลังเปิดคำทำนาย..." : selected.length === 3 ? "เปิดคำทำนายแบบละเอียด" : `เลือกไพ่อีก ${3 - selected.length} ใบ`}</button>
-          {readingError && <div className="reading-error" role="alert" aria-live="polite">{readingError}</div>}
-          {reading && <div className="reading"><div className="reading-divider">YOUR READING</div>{[{ icon: "♡", title: "ความรัก", body: reading.love }, { icon: "✦", title: "การงาน", body: reading.career }, { icon: "฿", title: "การเงิน", body: reading.finance }].map(item => <article key={item.title}><span>{item.icon}</span><div><h2>{item.title}</h2><p>{item.body}</p></div></article>)}<p className="provider">คำทำนายโดย AstrologyAPI · ใช้เพื่อความบันเทิงและการสะท้อนตนเอง</p></div>}
-        </section>}
+        {tab === "tarot" && <HairFortune userId={liff.profile.userId} lang={lang} fortune={fortune} onBook={() => setTab("book")} />}
       </div>
 
       {editing && liff.profile && <RescheduleModal
@@ -455,8 +417,8 @@ export default function CustomerHub({ branches, tarotEnabled }: { branches: Bran
         ["home", CreditCard, u.memberTab], ["book", CalendarDays, u.bookTab], ["history", Clock3, u.historyTab], ["tarot", Sparkles, u.tarotTab],
         ...(showVote ? [["vote", Vote, vu.tab]] : []),
       ].map(([id, Icon, label]) => {
-        const disabled = id === "tarot" && !tarotEnabled;
-        return <button type="button" key={String(id)} disabled={disabled} onClick={() => setTab(id as Tab)} className={`${tab === id ? "active " : ""}${id === "book" ? "booking-tab" : ""}`} aria-current={tab === id ? "page" : undefined} aria-label={disabled ? u.comingSoon : String(label)}><Icon /><span>{String(label)}</span></button>;
+        const dot = id === "tarot" && !fortune.card; // today's card is still waiting
+        return <button type="button" key={String(id)} onClick={() => setTab(id as Tab)} className={`${tab === id ? "active " : ""}${id === "book" ? "booking-tab" : ""}`} aria-current={tab === id ? "page" : undefined} aria-label={dot ? `${label} · ${u.tarotNew}` : String(label)}>{dot && <i className="tab-dot" />}<Icon /><span>{String(label)}</span></button>;
       })}</nav>
     </main>
   );

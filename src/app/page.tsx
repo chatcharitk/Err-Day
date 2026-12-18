@@ -8,10 +8,9 @@ export const revalidate = 3600;
 
 /**
  * `/` — Unified customer hub for membership, booking history, booking entry,
- * and the AstrologyAPI-powered tarot experience.
+ * and the daily hair fortune.
  */
 export default async function HomePage() {
-  const tarotEnabled = process.env.TAROT_ENABLED === "true";
   const branches = await prisma.branch.findMany({
     where:   { isActive: true },                                  // only admin-active branches
     orderBy: [{ bookingEnabled: "desc" }, { name: "asc" }],      // open branches first
@@ -26,7 +25,7 @@ export default async function HomePage() {
 
   return (
     <Suspense fallback={<div className="hub-loading"><span /><p>กำลังเตรียมพื้นที่ของคุณ...</p></div>}>
-      <CustomerHub branches={branches} tarotEnabled={tarotEnabled} />
+      <CustomerHub branches={branches} />
     </Suspense>
   );
 }
