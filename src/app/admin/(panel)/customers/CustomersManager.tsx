@@ -1839,7 +1839,6 @@ export default function CustomersManager({ customers: initial }: Props) {
       {/* header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>CRM</p>
           <h1 className="text-2xl font-medium" style={{ color: TEXT }}>ลูกค้า</h1>
         </div>
         <div className="flex items-center gap-2">

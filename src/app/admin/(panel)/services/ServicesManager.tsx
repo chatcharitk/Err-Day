@@ -644,7 +644,7 @@ function ServiceCard({
           {activeBranches.length > 0 && (
             <p className="text-xs font-medium" style={{ color: TEXT }}>
               {fmt(Math.min(...activeBranches.map(b => b.price)))}
-              {activeBranches.length > 1 && ` – ${fmt(Math.max(...activeBranches.map(b => b.price)))}`}
+              {new Set(activeBranches.map(b => b.price)).size > 1 && ` – ${fmt(Math.max(...activeBranches.map(b => b.price)))}`}
             </p>
           )}
         </div>
@@ -755,7 +755,6 @@ export default function ServicesManager({ services: initialServices, branches, c
       {/* header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Service Menu</p>
           <h1 className="text-2xl font-medium" style={{ color: TEXT }}>รายการบริการ</h1>
         </div>
         <div className="flex items-center gap-3">

@@ -1,60 +1,31 @@
-import { prisma } from "@/lib/prisma";
-import { getCachedBranches } from "@/lib/branches-cache";
-import { defaultBranchId } from "@/lib/utils";
-import StaffList from "./StaffList";
-import { personKeyOf } from "@/lib/staff-person";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { getCurrentAdmin } from "@/lib/admin-auth";
+import { staffOverview } from "@/lib/staff-profile";
+import StaffOverview from "@/components/staff/StaffOverview";
 
-export const revalidate = 30;
+// Shows who is at work right now.
+export const dynamic = "force-dynamic";
+export const metadata = { title: "พนักงาน — err.day" };
 
 export default async function MobileStaffPage({
   searchParams,
 }: {
   searchParams: Promise<{ branchId?: string }>;
 }) {
+  const me = await getCurrentAdmin();
+  if (!me) redirect("/admin/login");
   const { branchId } = await searchParams;
-  const branches = await getCachedBranches();
-  const activeBranchId = branchId ?? defaultBranchId(branches);
-
-  // Today's date at 00:00 (local) — used to scope today's shifts
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
-
-  const staff = activeBranchId ? await prisma.staff.findMany({
-    where:   { branchId: activeBranchId, isActive: true },
-    orderBy: { name: "asc" },
-    select: {
-      id:    true,
-      name:  true,
-      phone: true,
-      shifts: {
-        where: { date: { gte: today, lt: tomorrow } },
-        select: { id: true, date: true, startTime: true, endTime: true },
-      },
-    },
-  }) : [];
-
-  const data = staff.map(s => ({
-    id:    s.id,
-    name:  s.name,
-    phone: s.phone,
-    todayShifts: s.shifts.map(sh => ({ id: sh.id, startTime: sh.startTime, endTime: sh.endTime })),
-  }));
-
-  // People who work at another branch but not here yet (one entry per person) —
-  // the add form offers them as one-tap "add to this branch".
-  const here = new Set(staff.map(s => personKeyOf(s)));
-  const elsewhere = activeBranchId ? await prisma.staff.findMany({
-    where:   { isActive: true, branchId: { not: activeBranchId }, phone: { not: null } },
-    orderBy: { name: "asc" },
-    select:  { id: true, name: true, phone: true },
-  }) : [];
-  const seen = new Set<string>();
-  const others = elsewhere.filter(s => {
-    const k = personKeyOf(s);
-    if (k === s.id || here.has(k) || seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  }).map(s => ({ id: s.id, name: s.name }));
-
-  return <StaffList branches={branches} activeBranchId={activeBranchId} staff={data} others={others} />;
+  return (
+    <main className="min-h-screen pb-20" style={{ background: "#FDF8F3" }}>
+      <header className="sticky top-0 z-20 bg-white px-4 py-3 flex items-center gap-2 mb-4" style={{ borderBottom: "1px solid #E8D8CC", color: "#3B2A24" }}>
+        <Link href="/admin/m" aria-label="กลับ" className="w-9 h-9 rounded-full flex items-center justify-center"><ArrowLeft size={18} /></Link>
+        <h1 className="text-base font-semibold">พนักงาน</h1>
+      </header>
+      <div className="px-4">
+        <StaffOverview {...await staffOverview(me.role === "OWNER")} basePath="/admin/m/staff" initialBranch={branchId} />
+      </div>
+    </main>
+  );
 }

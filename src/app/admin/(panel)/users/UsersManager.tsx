@@ -128,7 +128,6 @@ export default function UsersManager({ users, currentUserId }: Props) {
       {/* Header */}
       <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>User Management</p>
           <h1 className="text-2xl font-medium" style={{ color: TEXT }}>จัดการผู้ใช้</h1>
           <p className="text-xs mt-1" style={{ color: MUTED }}>
             สร้าง/แก้ไข/ระงับบัญชีผู้ดูแล (เฉพาะ OWNER เท่านั้นที่เห็นหน้านี้)

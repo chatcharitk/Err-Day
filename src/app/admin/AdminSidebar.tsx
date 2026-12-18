@@ -4,57 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
 import NotificationBell from "@/components/NotificationBell";
-import {
-  LayoutDashboard,
-  ShoppingCart,
-  Calendar,
-  CalendarClock,
-  Users,
-  History,
-  UserCog,
-  Scissors,
-  CreditCard,
-  Settings,
-  ShieldCheck,
-  Bell,
-  ArrowLeft,
-  LogOut,
-  Smartphone,
-  Gauge,
-  Receipt,
-  Sparkles,
-  Wallet,
-  Activity,
-  Ticket,
-  FileText, Package, Printer, MessageCircle, Search, ClipboardList } from "lucide-react";
+import { ArrowLeft, LogOut, Search, Smartphone } from "lucide-react";
 import { useRouter } from "next/navigation";
-
-const MENU = [
-  { href: "/admin",            labelTh: "ภาพรวม",        label: "Dashboard",    icon: LayoutDashboard, exact: true,             ownerOnly: false },
-  { href: "/admin/live",       labelTh: "หน้าร้านสด",     label: "Live",         icon: Activity,                                  ownerOnly: false },
-  { href: "/admin/pos",        labelTh: "POS",            label: "POS",          icon: ShoppingCart,                              ownerOnly: false },
-  { href: "/admin/calendar",   labelTh: "ปฏิทิน",        label: "Calendar",     icon: Calendar,                                   ownerOnly: false },
-  { href: "/admin/search",     labelTh: "ค้นหา",          label: "Search",       icon: Search,                                     ownerOnly: false },
-  { href: "/admin/inbox",      labelTh: "แชทลูกค้า",      label: "Inbox",        icon: MessageCircle,                              ownerOnly: false },
-  { href: "/admin/customers",  labelTh: "ลูกค้า",         label: "Customers",    icon: Users,                                     ownerOnly: false },
-  { href: "/admin/history",    labelTh: "ประวัติการขาย",  label: "Sales History", icon: History,                                  ownerOnly: false },
-  { href: "/admin/payroll",    labelTh: "ค่าตอบแทน",       label: "Payroll",       icon: Wallet,                                    ownerOnly: true  },
-  { href: "/admin/payslips",   labelTh: "สลิปเงินเดือน",    label: "Pay Slips",     icon: FileText,                                  ownerOnly: true  },
-  { href: "/admin/expenses",   labelTh: "บันทึกรายจ่าย",    label: "Expenses",     icon: Receipt,                                    ownerOnly: false },
-  { href: "/admin/stock",      labelTh: "สต็อก",          label: "Inventory",    icon: Package,                                    ownerOnly: false },
-  { href: "/admin/restock",    labelTh: "ของที่ต้องเติม",   label: "Restock",      icon: ClipboardList,                              ownerOnly: false },
-  { href: "/admin/membership", labelTh: "ระดับสมาชิก",   label: "Membership",   icon: CreditCard,                                 ownerOnly: false },
-  { href: "/admin/staff",      labelTh: "พนักงาน",        label: "Staff Mgmt.",  icon: UserCog,                                    ownerOnly: false },
-  { href: "/admin/shifts",     labelTh: "ตารางงาน",       label: "Shifts",       icon: CalendarClock,                              ownerOnly: false },
-  { href: "/admin/capacity",   labelTh: "ความจุการจอง",   label: "Capacity",     icon: Gauge,                                      ownerOnly: false },
-  { href: "/admin/services",   labelTh: "รายการบริการ",   label: "Services",     icon: Scissors,                                   ownerOnly: false },
-  { href: "/admin/addons",     labelTh: "บริการเสริม",     label: "Add-ons",      icon: Sparkles,                                   ownerOnly: false },
-  { href: "/admin/coupons",    labelTh: "คูปอง",          label: "Coupons",      icon: Ticket,                                     ownerOnly: false },
-  { href: "/admin/settings",   labelTh: "ตั้งค่าร้าน",    label: "Shop Settings",icon: Settings,                                   ownerOnly: false },
-  { href: "/admin/printers",  labelTh: "เครื่องพิมพ์",     label: "Printers",     icon: Printer,                                    ownerOnly: true  },
-  { href: "/admin/notifications", labelTh: "การแจ้งเตือน",   label: "Notifications", icon: Bell,                                   ownerOnly: false },
-  { href: "/admin/users",      labelTh: "จัดการผู้ใช้",   label: "Users",        icon: ShieldCheck,                                ownerOnly: true  },
-];
+import { ADMIN_MENU, isActiveItem } from "./admin-nav";
 
 interface AdminSidebarProps {
   role?: "OWNER" | "ADMIN";
@@ -64,7 +16,9 @@ interface AdminSidebarProps {
 export default function AdminSidebar({ role = "ADMIN", name }: AdminSidebarProps) {
   const pathname = usePathname();
   const router   = useRouter();
-  const visibleMenu = MENU.filter((m) => !m.ownerOnly || role === "OWNER");
+  const groups = ADMIN_MENU
+    .map(g => ({ ...g, items: g.items.filter(m => !m.ownerOnly || role === "OWNER") }))
+    .filter(g => g.items.length > 0);
 
   const handleLogout = async () => {
     await fetch("/api/admin/auth/logout", { method: "POST" });
@@ -83,39 +37,36 @@ export default function AdminSidebar({ role = "ADMIN", name }: AdminSidebarProps
           <BrandLogo light size="lg" />
           <NotificationBell variant="dark" />
         </div>
-        <p className="text-white/40 font-medium mt-1 text-xs tracking-widest uppercase">Admin Panel</p>
+        <Link href="/admin/search" prefetch={false}
+          className="mt-4 flex items-center gap-2 h-9 px-3 rounded-lg text-sm"
+          style={{ background: pathname.startsWith("/admin/search") ? "#8B1D24" : "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.75)" }}>
+          <Search className="w-4 h-4" /> ค้นหา
+        </Link>
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 py-3">
-        {visibleMenu.map(({ href, label, labelTh, icon: Icon, exact }) => {
-          const isActive = exact ? pathname === href : pathname.startsWith(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              prefetch={false}
-              className="flex items-center gap-3 px-5 py-2.5 text-sm transition-colors"
-              style={
-                isActive
-                  ? { backgroundColor: "#8B1D24", color: "white" }
-                  : { color: "rgba(255,255,255,0.55)" }
-              }
-            >
-              <Icon className="w-4 h-4 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="leading-tight">{labelTh}</p>
-                <p className="text-xs opacity-50 leading-tight">{label}</p>
-              </div>
-              {isActive && (
-                <div
-                  className="w-1 h-5 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: "#D6BCAE" }}
-                />
-              )}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 px-3 py-3 space-y-4">
+        {groups.map(group => (
+          <div key={group.title}>
+            <p className="px-2 mb-1 text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>{group.title}</p>
+            {group.items.map(item => {
+              const active = isActiveItem(item, pathname);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={false}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center gap-3 px-2 h-9 rounded-lg text-sm transition-colors ${active ? "" : "hover:bg-white/5"}`}
+                  style={active ? { backgroundColor: "#8B1D24", color: "white" } : { color: "rgba(255,255,255,0.8)" }}
+                >
+                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       {/* Footer */}
@@ -124,7 +75,6 @@ export default function AdminSidebar({ role = "ADMIN", name }: AdminSidebarProps
           <p className="text-xs mb-1" style={{ color: "rgba(255,255,255,0.7)" }}>
             <span className="opacity-50">เข้าสู่ระบบในชื่อ </span>
             <span className="font-medium">{name}</span>
-            <span className="opacity-40 ml-1">({role})</span>
           </p>
         )}
         <Link
@@ -146,10 +96,10 @@ export default function AdminSidebar({ role = "ADMIN", name }: AdminSidebarProps
         <Link
           href="/"
           className="flex items-center gap-1.5 text-xs transition-colors hover:opacity-80"
-          style={{ color: "rgba(255,255,255,0.35)" }}
+          style={{ color: "rgba(255,255,255,0.55)" }}
         >
           <ArrowLeft className="w-3 h-3" />
-          กลับหน้าหลัก
+          ดูหน้าลูกค้า
         </Link>
       </div>
     </aside>

@@ -9,7 +9,7 @@
 const SAME_PATH = new Set([
   "capacity", "coupons", "customers", "expenses", "history", "inbox", "live",
   "membership", "notifications", "payroll", "pos", "restock", "search",
-  "services", "settings", "shifts", "staff", "stock", "votes",
+  "services", "settings", "shifts", "staff", "stock",
 ]);
 
 /** Phone sections that are a different page on desktop. */

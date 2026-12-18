@@ -64,7 +64,6 @@ export default function PayslipsManager({ month, thisMonth, slips }: { month: st
     <div className="p-6 max-w-5xl">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
         <div>
-          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Pay Slips</p>
           <h1 className="text-2xl font-medium" style={{ color: TEXT }}>สลิปเงินเดือน</h1>
           <p className="text-xs mt-1" style={{ color: MUTED }}>สร้างร่าง → ตรวจ/แก้ → ออกสลิป · พนักงานเห็นเฉพาะสลิปที่ออกแล้ว ในพอร์ทัลพนักงาน (/staff)</p>
         </div>

@@ -114,8 +114,7 @@ export default function NotificationsView({ logs, stats, nonFollowers }: Props) 
     <div className="px-8 py-8">
       <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Notifications</p>
-          <h1 className="text-2xl font-medium" style={{ color: TEXT }}>การแจ้งเตือน</h1>
+          <h1 className="text-2xl font-medium" style={{ color: TEXT }}>ประวัติส่ง LINE</h1>
           <p className="text-xs mt-1" style={{ color: MUTED }}>
             ประวัติการส่ง LINE notification — รวมทั้งที่ส่งสำเร็จ, ข้าม (ลูกค้าไม่ได้เชื่อม LINE) และล้มเหลว
           </p>

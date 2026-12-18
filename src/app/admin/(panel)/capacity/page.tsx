@@ -4,7 +4,7 @@ import { defaultBranchId } from "@/lib/utils";
 import CapacityView from "./CapacityView";
 
 export const revalidate = 30;
-export const metadata = { title: "ความจุการจอง — err.day" };
+export const metadata = { title: "จำนวนคิวออนไลน์ — err.day" };
 
 export default async function CapacityPage({
   searchParams,

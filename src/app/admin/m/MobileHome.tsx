@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus, Search, MoreVertical, LogOut, RefreshCw,
-  Clock, User, Check, X, Sparkles, ShoppingBag, Users, CreditCard, UserCog, BarChart2, Receipt, Gauge, CalendarDays, Wallet, Banknote, Activity, Trash2, Send, Loader2, MessageCircle, Ticket, ShoppingBasket,
+  Clock, User, Check, X, Sparkles, ShoppingBag, Users, CreditCard, UserCog, BarChart2, Receipt, Gauge, CalendarDays, Wallet, Banknote, Activity, Trash2, Send, Loader2, MessageCircle, Ticket,
   type LucideIcon, Package } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import NotificationBell from "@/components/NotificationBell";
@@ -114,28 +114,28 @@ const DOW_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
 /** Mobile menu, grouped by what the owner is doing. */
 type MenuItem = { label: string; icon: LucideIcon; href?: string; action?: "push"; color?: string; bg?: string };
-const MENU_GROUPS: { title: string; items: MenuItem[] }[] = [
-  { title: "ใช้บ่อย", items: [
+// Top group = the five the owner named as most important (19 Dec 2026), in that order.
+const MENU_GROUPS: { title: string; main?: boolean; items: MenuItem[] }[] = [
+  { title: "ใช้บ่อย", main: true, items: [
     { label: "ลูกค้า", icon: Users, href: "/admin/m/customers" },
-    { label: "ช่าง", icon: UserCog, href: "/admin/m/staff" },
-    { label: "ตารางช่าง", icon: CalendarDays, href: "/admin/m/shifts" },
-    { label: "ค่าตอบแทน", icon: Banknote, href: "/admin/m/payroll" },
-    { label: "BI ภาพรวม", icon: BarChart2, href: "/admin/m/dashboard" },
-    { label: "ประวัติการขาย", icon: Receipt, href: "/admin/m/history" },
-    { label: "รายจ่าย", icon: Wallet, href: "/admin/m/expenses" },
+    { label: "ตารางงาน", icon: CalendarDays, href: "/admin/m/shifts" },
     { label: "สต็อก", icon: Package, href: "/admin/m/stock" },
+    { label: "รายจ่าย", icon: Wallet, href: "/admin/m/expenses" },
+    { label: "ค่าตอบแทน", icon: Banknote, href: "/admin/m/payroll" },
   ] },
   { title: "หน้าร้าน", items: [
-    { label: "แชทลูกค้า (AI)", icon: MessageCircle, href: "/admin/m/inbox", color: "#06C755", bg: "#E9F9EF" },
-    { label: "POS ขายหน้าร้าน", icon: ShoppingBag, href: "/admin/m/pos" },
-    { label: "หน้าร้านสด", icon: Activity, href: "/admin/m/live" },
-    { label: "ส่งตารางเข้ากลุ่ม", icon: Send, action: "push", color: "#166534", bg: "#F0FDF4" },
+    { label: "แชทลูกค้า", icon: MessageCircle, href: "/admin/m/inbox", color: "#06C755", bg: "#E9F9EF" },
+    { label: "ขายหน้าร้าน", icon: ShoppingBag, href: "/admin/m/pos" },
+    { label: "ประวัติการขาย", icon: Receipt, href: "/admin/m/history" },
+    { label: "หน้าร้านตอนนี้", icon: Activity, href: "/admin/m/live" },
   ] },
   { title: "อื่นๆ", items: [
+    { label: "ภาพรวม", icon: BarChart2, href: "/admin/m/dashboard" },
+    { label: "พนักงาน", icon: UserCog, href: "/admin/m/staff" },
     { label: "สมาชิก", icon: CreditCard, href: "/admin/m/membership" },
     { label: "คูปอง", icon: Ticket, href: "/admin/m/coupons" },
-    { label: "ของที่ต้องเติม", icon: ShoppingBasket, href: "/admin/m/restock" },
-    { label: "ความจุการจอง", icon: Gauge, href: "/admin/m/capacity" },
+    { label: "ส่งคิวเข้ากลุ่ม", icon: Send, action: "push", color: "#166534", bg: "#F0FDF4" },
+    { label: "จำนวนคิวออนไลน์", icon: Gauge, href: "/admin/m/capacity" },
   ] },
 ];
 
@@ -562,7 +562,7 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
                           )}
                           {b.packages.filter(p => !p.isPending).map(p => (
                             <span key={p.id} className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0" style={{ background: "#EFF6FF", color: "#1D4ED8" }}>
-                              {p.sku === "svc-buffet" ? "Buffet" : p.sku === "svc-pkg5" ? "5 ครั้ง" : p.sku === "svc-voucher-pjoli-1111" ? "บัตร PJOLI" : p.sku}
+                              {p.sku === "svc-buffet" ? "Buffet" : p.sku === "svc-pkg5" ? "5 ครั้ง" : p.sku === "svc-voucher-pjoli-1111" ? "บัตร PJOLI" : p.sku === "svc-prepaid" ? "ซื้อไว้แล้ว" : p.sku}
                               {p.usagesLeft != null && ` ·${p.usagesLeft}`}
                             </span>
                           ))}
@@ -711,16 +711,16 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
             </div>
             <div className="overflow-y-auto px-4 pt-3 pb-6 space-y-4">
               {MENU_GROUPS.map(group => (
-                <section key={group.title}>
-                  <p className="text-[11px] font-semibold mb-1.5 px-1" style={{ color: MUTED }}>{group.title}</p>
-                  <div className="grid grid-cols-4 gap-1.5">
+                <section key={group.title} className={group.main ? "rounded-2xl p-2.5 -mx-1" : undefined} style={group.main ? { background: "#FBF5F0" } : undefined}>
+                  <p className="text-xs font-semibold mb-1.5 px-1" style={{ color: MUTED }}>{group.title}</p>
+                  <div className={`grid gap-1.5 ${group.main ? "grid-cols-5" : "grid-cols-4"}`}>
                     {group.items.map(item => {
                       const inner = (
                         <>
-                          <span className="w-11 h-11 rounded-2xl flex items-center justify-center" style={{ background: item.bg ?? "#F7F0EA", color: item.color ?? TEXT }}>
-                            <item.icon size={20} />
+                          <span className={`${group.main ? "w-full max-w-14 aspect-square" : "w-11 h-11"} rounded-2xl flex items-center justify-center`} style={{ background: item.bg ?? (group.main ? "white" : "#F7F0EA"), color: item.color ?? (group.main ? "#8B1D24" : TEXT) }}>
+                            <item.icon size={group.main ? 24 : 20} />
                           </span>
-                          <span className="text-[11px] leading-tight text-center" style={{ color: TEXT }}>{item.label}</span>
+                          <span className="text-xs leading-tight text-center" style={{ color: TEXT }}>{item.label}</span>
                         </>
                       );
                       return item.action === "push" ? (

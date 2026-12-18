@@ -126,7 +126,6 @@ export default function ExpensesList({ expenses, branches, filters, sort, summar
       {/* ── Header ───────────────────────────────────────────────────────── */}
       <div className="flex items-end justify-between gap-4 mb-6 flex-wrap">
         <div>
-          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Expense Tracking</p>
           <h1 className="text-2xl font-medium" style={{ color: TEXT }}>บันทึกและตรวจสอบรายจ่าย</h1>
         </div>
         <Link href="/admin/expenses/new"
@@ -138,7 +137,7 @@ export default function ExpensesList({ expenses, branches, filters, sort, summar
       </div>
 
       <div className="mb-6 rounded-2xl p-5" style={{ background: "#FDF8F3", border: `1.5px solid ${BORDER}` }}>
-        <div className="flex flex-wrap gap-3 my-4"><a className="text-sm underline" href={`/api/admin/expenses/export?${exportQuery}`}>ส่งบัญชี CSV (เจ้าของ)</a><Link className="text-sm underline" href="/admin/payees">จัดการผู้รับเงิน</Link></div>
+        <div className="flex flex-wrap gap-3 my-4"><a className="text-sm underline" href={`/api/admin/expenses/export?${exportQuery}`}>ส่งบัญชี CSV (เจ้าของ)</a></div>
         <ExpenseQuickMenu basePath="/admin/expenses/new" totals={categoryTotals} />
       </div>
 

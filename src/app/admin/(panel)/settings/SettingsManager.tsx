@@ -158,7 +158,7 @@ export default function SettingsManager({
         {/* Header */}
         <div className="mb-6">
           <h1 className="text-2xl font-medium" style={{ color: "#3B2A24" }}>ตั้งค่าร้าน</h1>
-          <p className="text-sm" style={{ color: "#A08070" }}>Shop Settings — แก้ไขข้อมูลสาขา</p>
+          <p className="text-sm" style={{ color: "#A08070" }}>แก้ไขข้อมูลบริษัทและสาขา</p>
         </div>
 
         {/* ── Company profile (company-wide — printed on every receipt) ── */}

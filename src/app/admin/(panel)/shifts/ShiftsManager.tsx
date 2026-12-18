@@ -136,7 +136,7 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
         <div className="flex items-center justify-between mb-2">
           <div>
             <h1 className="text-2xl font-medium" style={{ color: "#3B2A24" }}>ตารางงาน</h1>
-            <p className="text-sm" style={{ color: "#A08070" }}>Staff Shifts — กำหนดชั่วโมงทำงานของพนักงานในแต่ละวัน</p>
+            <p className="text-sm" style={{ color: "#A08070" }}>กำหนดชั่วโมงทำงานของพนักงานในแต่ละวัน</p>
           </div>
           {loading && <Loader2 className="w-5 h-5 animate-spin" style={{ color: "#8B1D24" }} />}
         </div>
@@ -309,8 +309,7 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
         </div>
 
         <p className="text-xs mt-3" style={{ color: "#A08070" }}>
-          หมายเหตุ: ก่อนกำหนดกะใดๆ ระบบจะถือว่าพนักงานที่ <code>active</code> ทุกคนพร้อมให้บริการ
-          (legacy mode) เมื่อกำหนดกะของวันใดแล้ว ระบบจะใช้เฉพาะคนที่อยู่ในกะเท่านั้น
+          วันที่ยังไม่ได้ลงกะ ระบบถือว่าทุกคนพร้อมทำงาน พอลงกะแล้วจะนับเฉพาะคนที่มีกะวันนั้น
         </p>
       </div>
 

@@ -72,8 +72,7 @@ export default function CapacityView({ branches, activeBranchId, selectedDate }:
 function Header() {
   return (
     <div className="mb-6">
-      <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Capacity</p>
-      <h1 className="text-2xl font-medium" style={{ color: TEXT }}>จัดการความจุการจอง</h1>
+      <h1 className="text-2xl font-medium" style={{ color: TEXT }}>จำนวนคิวออนไลน์</h1>
       <p className="text-sm mt-1" style={{ color: MUTED }}>
         ควบคุมจำนวนคิวต่อสาขาเพื่อไม่ให้ลูกค้าจองเกินจำนวนช่างที่ทำงาน
       </p>

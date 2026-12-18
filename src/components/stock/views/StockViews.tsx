@@ -34,9 +34,10 @@ const chip = (on: boolean) => on ? { background: PRIMARY, color: "white" } : { b
 export async function StockHomeView({ base, desktop, loc, inactive }: Common & { loc?: string; inactive?: string }) {
   const locations = await stockLocations();
   const here = locations.find(l => l.id === loc) ?? null;
-  const [rows, deliveries] = await Promise.all([
+  const [rows, deliveries, toRestock] = await Promise.all([
     stockRows(locations, { includeInactive: !!inactive && !here }),
     pendingTransfers(locations),
+    desktop ? 0 : prisma.restockRequest.count({ where: { status: "OPEN" } }),
   ]);
   const back = desktop ? "/admin" : "/admin/m";
 
@@ -93,6 +94,9 @@ export async function StockHomeView({ base, desktop, loc, inactive }: Common & {
   return (
     <div className="pb-10">
       <StockTop title="สต็อก" back={back} />
+      <Link href="/admin/m/restock" className="mx-4 mt-3 flex items-center justify-between px-4 h-11 rounded-xl text-sm font-medium" style={{ background: "#FBF5F0", color: PRIMARY }}>
+        ของที่ต้องเติม<span>{toRestock > 0 ? `รอ ${toRestock} รายการ` : "ไม่มีค้าง"} ›</span>
+      </Link>
       <div className="px-4 pt-3 grid grid-cols-3 gap-2">
         {actions.filter(a => !a.href.includes("/bulk")).map(a => (
           <Link key={a.href} href={a.href} className={action} style={{ border: `1px solid ${BORDER}`, color: PRIMARY }}><a.icon size={18} />{a.text}</Link>

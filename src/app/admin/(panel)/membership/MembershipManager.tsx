@@ -723,7 +723,6 @@ export default function MembershipManager() {
       {/* Header */}
       <div className="flex items-start justify-between mb-6 flex-wrap gap-3">
         <div>
-          <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Admin</p>
           <h1 className="text-2xl font-medium" style={{ color: TEXT }}>สมาชิก</h1>
           <p className="text-sm mt-0.5" style={{ color: MUTED }}>
             จัดการสมาชิก ดูผู้รอชำระ และประวัติรอบสมาชิก

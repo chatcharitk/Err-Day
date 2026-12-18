@@ -74,7 +74,6 @@ export default function CouponsManager({ today, categories, services, branches, 
     <div className={compact ? "p-4" : "p-6 max-w-6xl"}>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
         <div>
-          {!compact && <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Coupons</p>}
           <h1 className={compact ? "text-lg font-medium" : "text-2xl font-medium"} style={{ color: TEXT }}>คูปองส่วนลด</h1>
           <p className="text-xs mt-1" style={{ color: MUTED }}>
             สร้างคูปองต่อกิจกรรม · ลูกค้าเห็นคูปองที่ได้รับใน LINE (หน้าสมาชิก) · ใช้ที่ POS ตอนคิดเงิน · ลูกค้า 1 คนได้ 1 ใบต่อกิจกรรม

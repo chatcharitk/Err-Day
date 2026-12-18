@@ -682,7 +682,6 @@ export default function SalesHistory({ sales: initial, branches, allStaff, allSe
       {/* header */}
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-        <p className="text-xs uppercase tracking-widest mb-1" style={{ color: MUTED }}>Sales History</p>
         <h1 className="text-2xl font-medium" style={{ color: TEXT }}>ประวัติการขาย</h1>
         <p className="text-xs mt-1" style={{ color: MUTED }}>
           💡 คลิกที่แถวเพื่อแก้ไขรายการ หรือใช้ปุ่ม &ldquo;แก้ไข&rdquo; / &ldquo;ลบ&rdquo; ด้านขวา

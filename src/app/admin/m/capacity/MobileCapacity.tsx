@@ -82,7 +82,7 @@ export default function MobileCapacity({ branches, activeBranchId, selectedDate 
           </button>
           <div className="flex-1">
             <p className="text-[10px] uppercase tracking-widest" style={{ color: MUTED }}>Capacity</p>
-            <h1 className="text-sm font-medium" style={{ color: TEXT }}>ความจุการจอง</h1>
+            <h1 className="text-sm font-medium" style={{ color: TEXT }}>จำนวนคิวออนไลน์</h1>
           </div>
           <button
             onClick={() => setShowSettings(true)}
