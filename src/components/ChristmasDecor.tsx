@@ -25,7 +25,7 @@ const BULBS = ["#ffd76a", "#e8505b", "#fff3cf", "#ffd76a", "#e8505b", "#fff3cf",
 export function FairyLights() {
   return (
     <svg className="xm-lights" viewBox="0 0 390 30" aria-hidden="true" preserveAspectRatio="xMidYMin slice">
-      <path d="M0 2Q65 26 130 4Q195 26 260 4Q325 26 390 2" fill="none" stroke="#0d2b20" strokeWidth="1.5" />
+      <path d="M0 2Q65 26 130 4Q195 26 260 4Q325 26 390 2" fill="none" stroke="#1a5239" strokeWidth="1.5" />
       {BULBS.map((color, i) => {
         // Three swags of three bulbs; the middle bulb of each hangs lowest.
         const x = Math.floor(i / 3) * 130 + 32 + (i % 3) * 33;
@@ -40,8 +40,8 @@ export function ChristmasTree({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 64 80" aria-hidden="true">
       <path d="M28 66h8v10h-8z" fill="#7a4a24" />
-      <path d="M32 12 50 34H42L56 52H46L60 68H4L18 52H8L22 34H14z" fill="#3f9468" />
-      <path d="M32 12 50 34H42L56 52H46L60 68H32z" fill="#2f7a54" />
+      <path d="M32 12 50 34H42L56 52H46L60 68H4L18 52H8L22 34H14z" fill="#7ccb9c" />
+      <path d="M32 12 50 34H42L56 52H46L60 68H32z" fill="#5fb585" />
       <path d="M20 37q12 8 25 1M13 56q18 9 38 0" fill="none" stroke="#ffd76a" strokeWidth="2" strokeLinecap="round" />
       <circle cx="28" cy="30" r="2.6" fill="#e8505b" /><circle cx="38" cy="47" r="2.8" fill="#e8505b" />
       <circle cx="23" cy="49" r="2.6" fill="#fff3cf" /><circle cx="19" cy="64" r="2.8" fill="#e8505b" />
