@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus, Search, MoreVertical, LogOut, RefreshCw,
-  Clock, User, Check, X, Sparkles, ShoppingBag, Users, CreditCard, UserCog, BarChart2, Receipt, Gauge, CalendarDays, Wallet, Banknote, Activity, Trash2, Send, Loader2, MessageCircle, Ticket,
+  Clock, User, Check, X, Sparkles, ShoppingBag, Users, CreditCard, UserCog, BarChart2, Receipt, Gauge, CalendarDays, Wallet, Banknote, Activity, Trash2, Send, Loader2, MessageCircle, Ticket, Truck, ShoppingBasket,
   type LucideIcon, Package } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import NotificationBell from "@/components/NotificationBell";
@@ -114,7 +114,7 @@ const DOW_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
 /** Mobile menu, grouped by what the owner is doing. */
 type MenuItem = { label: string; icon: LucideIcon; href?: string; action?: "push"; color?: string; bg?: string };
-// Top group = the five the owner named as most important (19 Dec 2026), in that order.
+// Top group = what the owner asked to have on top (19 Dec 2026), in that order.
 const MENU_GROUPS: { title: string; main?: boolean; items: MenuItem[] }[] = [
   { title: "ใช้บ่อย", main: true, items: [
     { label: "ลูกค้า", icon: Users, href: "/admin/m/customers" },
@@ -122,6 +122,8 @@ const MENU_GROUPS: { title: string; main?: boolean; items: MenuItem[] }[] = [
     { label: "สต็อก", icon: Package, href: "/admin/m/stock" },
     { label: "รายจ่าย", icon: Wallet, href: "/admin/m/expenses" },
     { label: "ค่าตอบแทน", icon: Banknote, href: "/admin/m/payroll" },
+    { label: "ย้ายสินค้า", icon: Truck, href: "/admin/m/stock/send" },
+    { label: "ภาพรวม", icon: BarChart2, href: "/admin/m/dashboard" },
   ] },
   { title: "หน้าร้าน", items: [
     { label: "แชทลูกค้า", icon: MessageCircle, href: "/admin/m/inbox", color: "#06C755", bg: "#E9F9EF" },
@@ -130,7 +132,7 @@ const MENU_GROUPS: { title: string; main?: boolean; items: MenuItem[] }[] = [
     { label: "หน้าร้านตอนนี้", icon: Activity, href: "/admin/m/live" },
   ] },
   { title: "อื่นๆ", items: [
-    { label: "ภาพรวม", icon: BarChart2, href: "/admin/m/dashboard" },
+    { label: "ของที่ต้องเติม", icon: ShoppingBasket, href: "/admin/m/restock" },
     { label: "พนักงาน", icon: UserCog, href: "/admin/m/staff" },
     { label: "สมาชิก", icon: CreditCard, href: "/admin/m/membership" },
     { label: "คูปอง", icon: Ticket, href: "/admin/m/coupons" },
@@ -713,7 +715,7 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
               {MENU_GROUPS.map(group => (
                 <section key={group.title} className={group.main ? "rounded-2xl p-2.5 -mx-1" : undefined} style={group.main ? { background: "#FBF5F0" } : undefined}>
                   <p className="text-xs font-semibold mb-1.5 px-1" style={{ color: MUTED }}>{group.title}</p>
-                  <div className={`grid gap-1.5 ${group.main ? "grid-cols-5" : "grid-cols-4"}`}>
+                  <div className="grid gap-1.5 grid-cols-4">
                     {group.items.map(item => {
                       const inner = (
                         <>

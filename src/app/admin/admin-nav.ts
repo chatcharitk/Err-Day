@@ -44,6 +44,7 @@ export const ADMIN_MENU: { title: string; items: AdminMenuItem[] }[] = [
     ] },
     { href: "/admin/stock", label: "สต็อก", icon: Package, tabs: [
       { href: "/admin/stock", label: "สต็อก" },
+      { href: "/admin/stock/send", label: "ย้ายสินค้า" },
       { href: "/admin/restock", label: "ของที่ต้องเติม" },
     ] },
   ] },

@@ -42,10 +42,10 @@ export async function StockHomeView({ base, desktop, loc, inactive }: Common & {
   const back = desktop ? "/admin" : "/admin/m";
 
   const actions = [
+    { href: `${base}/send`, icon: Truck, text: "ย้ายสินค้า" },
     { href: `${base}/products/new`, icon: Plus, text: "เพิ่มสินค้า" },
     { href: `${base}/products/bulk`, icon: ListPlus, text: "เพิ่มหลายรายการ" },
     { href: `${base}/count${here ? `?loc=${here.id}` : ""}`, icon: ClipboardList, text: "นับสต็อก" },
-    { href: `${base}/send`, icon: Truck, text: "ส่งของไปสาขา" },
   ];
 
   const tabs = (
@@ -141,7 +141,7 @@ export async function StockSendView({ base, desktop }: Common) {
   const firstBranch = locations.find(l => l.id !== HOME && !/เซ็นทรัล|central/i.test(l.name)) ?? locations[1];
   return (
     <div>
-      <StockTop desktop={desktop} title="ส่งของไปสาขา" back={base} />
+      <StockTop desktop={desktop} title="ย้ายสินค้าระหว่างสาขา" back={base} />
       <StockBody desktop={desktop}>
         <SendForm locations={locations} rows={rows} defaultFrom={HOME} defaultTo={firstBranch?.id ?? HOME} base={base} />
       </StockBody>
