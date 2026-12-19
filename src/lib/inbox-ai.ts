@@ -1,6 +1,7 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, FunctionCallingConfigMode, ThinkingLevel, type Content, type FunctionDeclaration, type Part } from "@google/genai";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { gemini, GEMINI_MODEL } from "@/lib/gemini";
 import type { Prisma } from "@/generated/prisma/client";
 import { addMinutes, getTakenSlots, loadDaySnapshot, SALE_ONLY_SKUS } from "@/lib/capacity";
 import { onlineStartTimes } from "@/lib/slots";
@@ -16,11 +17,11 @@ import { prepareBooking, prepareCancellation, type BookingAction } from "@/lib/i
 import { menuImagesOn } from "@/lib/inbox-media";
 
 /**
- * AI reply inbox — drafting side. Claude writes a reply in the owner's voice
+ * AI reply inbox — drafting side. Gemini writes a reply in the owner's voice
  * for the owner to review; it never sends anything itself.
  */
 
-export const INBOX_MODEL = "claude-sonnet-5-5";
+export const INBOX_MODEL = GEMINI_MODEL;
 const MAX_TOOL_ROUNDS = 4;
 /** Customers often send several bubbles in a row — wait, then answer them together. */
 const DEBOUNCE_MS = 3_000;
@@ -28,13 +29,6 @@ const DEBOUNCE_MS = 3_000;
 const LIFF_ID = process.env.NEXT_PUBLIC_LIFF_ID;
 const APP_HOST = process.env.NEXT_PUBLIC_APP_URL ?? "https://book.err-daysalon.com";
 const link = (liffPath: string, webPath: string) => LIFF_ID ? `https://liff.line.me/${LIFF_ID}${liffPath}` : `${APP_HOST}${webPath}`;
-
-function anthropic(): Anthropic | null {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey) return null;
-  const workspace = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
-  return new Anthropic({ apiKey, timeout: 60_000, ...(workspace ? { defaultHeaders: { "anthropic-workspace-id": workspace } } : {}) });
-}
 
 const baht = (satang: number) => `${(satang / 100).toLocaleString("th-TH")} บาท`;
 const THAI_DAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
@@ -93,7 +87,7 @@ How to sell (you are the shop's call-center admin, with a sales mindset — stil
 - Close warmly; thank them when they book.
 
 Who the customer is, branch and service (use the customer profile):
-- Linked customer whose profile shows a สาขาประจำ (clear preference — only one branch, all recent visits at one branch, or most visits there) → assume that branch silently — do NOT mention or confirm the branch in the reply (the booking card shows it); write the assumption in note only. No clear preference → ask which branch they'd like this time. New customer or chat not linked → ask which branch is convenient (สุขุมวิท or บางนา).
+- Linked customer whose profile shows a สาขาประจำ (clear preference — only one branch, all recent visits at one branch, or most visits there) → assume that branch silently — do NOT mention or confirm the branch in the reply (the booking card shows it); write the assumption in note only. No clear preference → ask which branch they'd like this time. New customer or chat not linked → ask which branch is convenient (name the branches listed in the shop facts).
 - When the customer wants to book and does not name a service, assume สระไดร์ (wash & blow-dry) — or their usual service from the profile if it is different — silently: do NOT say the service in the reply ("สระไดร์เหมือนเดิมนะคะ" is unnecessary); write the assumption in note only. Mention the branch or service in the reply only when the customer named it themselves or something is unusual (e.g. a different branch than usual).
 - Booking confirmation when the customer gets the booking card on LINE: one short bubble is enough, e.g. "แอดมินลงคิวให้เรียบร้อยแล้วค่ะ คุณปุ๊กกี้ 😊 รายละเอียดตามการ์ดเลยนะคะ" — no repeating branch, service, date or time.
 - Tight slots: check_availability also lists tight_start_times — times that fit only if the service runs a little shorter (e.g. 40 of 45 minutes). When the wanted time or nearby free times are not available, you may offer a tight slot as a squeeze ("ช่วง 10:00 ยังพอแทรกได้ค่ะ อาจกระชับเวลานิดนึงนะคะ"); prepare_booking accepts it. Always put it in note: "ช่องเวลาตึง: HH:mm ได้ N จาก M นาที".
@@ -269,11 +263,10 @@ export async function availableStartTimes(branchId: string, date: string, durati
   return { branch: branch.name, date, weekday: weekday(date), open, close, duration_minutes: duration, free_start_times: free, tight_start_times: tight, staff_on_shift };
 }
 
-const TOOLS: Anthropic.Beta.BetaTool[] = [{
+const TOOLS: FunctionDeclaration[] = [{
   name: "check_availability",
   description: "Free appointment start times at one branch on one day (Bangkok time), using the same rules as online booking, plus which stylists are on shift (for 'is stylist X in?' only — never share hours). Call before telling the customer whether a time is free.",
-  strict: true,
-  input_schema: {
+  parametersJsonSchema: {
     type: "object",
     properties: {
       branch_id: { type: "string", description: "Branch id from the shop facts, e.g. branch-bangna, branch-sukhumvit or branch-centralworld" },
@@ -288,8 +281,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
 TOOLS.push({
   name: "prepare_booking",
   description: "Check and prepare a booking the customer asked for. Does NOT book — the owner confirms with one tap when sending your reply. For a chat not linked to a customer, pass the name and phone the customer gave.",
-  strict: true,
-  input_schema: {
+  parametersJsonSchema: {
     type: "object",
     properties: {
       branch_id: { type: "string" },
@@ -307,8 +299,7 @@ TOOLS.push({
 TOOLS.push({
   name: "prepare_cancellation",
   description: "Prepare cancelling one of the linked customer's upcoming appointments (booking id from the customer profile). Does NOT cancel — the owner confirms with one tap when sending your reply.",
-  strict: true,
-  input_schema: {
+  parametersJsonSchema: {
     type: "object",
     properties: { booking_id: { type: "string" } },
     required: ["booking_id"],
@@ -319,8 +310,7 @@ TOOLS.push({
 TOOLS.push({
   name: "check_late_arrival",
   description: "The customer will be late for one of their upcoming appointments (booking id from the customer profile). Checks whether starting that many minutes later still fits — staff free, the assigned stylist's next customer not affected, and finishing before closing — so other customers are not affected.",
-  strict: true,
-  input_schema: {
+  parametersJsonSchema: {
     type: "object",
     properties: {
       booking_id: { type: "string" },
@@ -398,17 +388,16 @@ function transcript(messages: { id: string; direction: string; kind: string; tex
   }).join("\n");
 }
 
-type PhotoType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
-const PHOTO_TYPES: PhotoType[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"]; // what Gemini accepts (no GIF)
 
 /** The customer's latest photos (up to 3), fetched from our copy so the AI can look at them. */
 async function customerPhotos(history: { id: string; direction: string; kind: string; mediaUrl: string | null }[]) {
   const recent = history.filter(m => m.direction === "IN" && m.kind === "image" && m.mediaUrl).slice(-3);
-  const out: { messageId: string; mediaType: PhotoType; data: string }[] = [];
+  const out: { messageId: string; mediaType: string; data: string }[] = [];
   for (const m of recent) {
     const res = await fetch(m.mediaUrl!, { signal: AbortSignal.timeout(8_000) }).catch(() => null);
     if (!res?.ok) continue;
-    const type = (res.headers.get("content-type") ?? "").split(";")[0].trim() as PhotoType;
+    const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
     const buf = Buffer.from(await res.arrayBuffer());
     if (!PHOTO_TYPES.includes(type) || buf.length > 3_500_000) continue;
     out.push({ messageId: m.id, mediaType: type, data: buf.toString("base64") });
@@ -437,9 +426,9 @@ export async function draftReply(
   await prisma.inboxDraft.updateMany({ where: { threadId, status: { in: ["PENDING", "READY", "FAILED"] } }, data: { status: "STALE" } });
   const draft = await prisma.inboxDraft.create({ data: { threadId, forMessageId, status: "PENDING", model: INBOX_MODEL } });
 
-  const client = anthropic();
+  const client = gemini();
   if (!client) {
-    await prisma.inboxDraft.update({ where: { id: draft.id }, data: { status: "FAILED", error: "ANTHROPIC_API_KEY is not set" } });
+    await prisma.inboxDraft.update({ where: { id: draft.id }, data: { status: "FAILED", error: "GEMINI_API_KEY is not set" } });
     return null;
   }
 
@@ -464,14 +453,12 @@ export async function draftReply(
         : "Write the next reply to the customer's latest message(s).",
     ].join("\n\n");
 
-    const messages: Anthropic.Beta.BetaMessageParam[] = [{
+    const contents: Content[] = [{
       role: "user",
-      content: photos.length
-        ? [{ type: "text", text: userText }, ...photos.flatMap((p, i): Anthropic.Beta.BetaContentBlockParam[] => [
-            { type: "text", text: `รูปที่ ${i + 1} จากลูกค้า:` },
-            { type: "image", source: { type: "base64", media_type: p.mediaType, data: p.data } },
-          ])]
-        : userText,
+      parts: [{ text: userText }, ...photos.flatMap((p, i): Part[] => [
+        { text: `รูปที่ ${i + 1} จากลูกค้า:` },
+        { inlineData: { mimeType: p.mediaType, data: p.data } },
+      ])],
     }];
     const facts = await shopFacts(today);
     trace.promptVersion = hash(STYLE);
@@ -483,50 +470,46 @@ export async function draftReply(
       data: [{ hash: trace.promptVersion, kind: "STYLE", text: STYLE }, { hash: trace.factsVersion, kind: "FACTS", text: facts }],
       skipDuplicates: true,
     }).catch(() => {});
-    const system: Anthropic.Beta.BetaTextBlockParam[] = [
-      { type: "text", text: STYLE },
-      { type: "text", text: facts, cache_control: { type: "ephemeral" } },
-    ];
     let inputTokens = 0, outputTokens = 0;
     let booking: BookingAction | null = null;
     const imageKeys = menuImagesOn(today).map(m => m.key);
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const res = await client.beta.messages.create({
+      const res = await client.models.generateContent({
         model: INBOX_MODEL,
-        max_tokens: 4000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        system,
-        tools: TOOLS,
-        // Out of tool rounds → must answer now.
-        ...(round === MAX_TOOL_ROUNDS ? { tool_choice: { type: "none" as const } } : {}),
-        // Chat replies: low effort is faster and enough; caching the growing
-        // conversation makes each tool round cheaper and quicker.
-        output_config: { effort: "low", format: { type: "json_schema", schema: outputSchema(imageKeys) } },
-        cache_control: { type: "ephemeral" },
-        messages,
+        contents,
+        config: {
+          // Style + facts come first and stay the same, so Gemini's automatic prefix cache can reuse them.
+          systemInstruction: `${STYLE}\n\n${facts}`,
+          maxOutputTokens: 4000,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          tools: [{ functionDeclarations: TOOLS }],
+          // Out of tool rounds → must answer now.
+          ...(round === MAX_TOOL_ROUNDS ? { toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.NONE } } } : {}),
+          responseMimeType: "application/json",
+          responseJsonSchema: outputSchema(imageKeys),
+        },
       });
-      inputTokens += (res.usage.input_tokens ?? 0) + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
-      outputTokens += res.usage.output_tokens ?? 0;
+      inputTokens += res.usageMetadata?.promptTokenCount ?? 0;
+      outputTokens += (res.usageMetadata?.candidatesTokenCount ?? 0) + (res.usageMetadata?.thoughtsTokenCount ?? 0);
 
-      if (res.stop_reason === "refusal") throw new Error("Claude declined to draft this one");
-      const toolUses = res.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
-      if (res.stop_reason === "tool_use" && toolUses.length && round < MAX_TOOL_ROUNDS) {
-        messages.push({ role: "assistant", content: res.content });
-        const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
-        for (const tu of toolUses) {
-          const input = tu.input as { branch_id?: string; date?: string; duration_minutes?: number; service_id?: string; start_time?: string; customer_name?: string; customer_phone?: string };
+      const answer = res.candidates?.[0];
+      const calls = res.functionCalls ?? [];
+      if (calls.length && answer?.content && round < MAX_TOOL_ROUNDS) {
+        contents.push(answer.content); // whole, unedited: carries the thought signatures Gemini needs back
+        const results: Part[] = [];
+        for (const call of calls) {
+          const input = (call.args ?? {}) as { branch_id?: string; date?: string; duration_minutes?: number; service_id?: string; start_time?: string; customer_name?: string; customer_phone?: string; booking_id?: string; minutes_late?: number };
           let content: string;
-          if (tu.name === "prepare_cancellation") {
-            const r = await prepareCancellation(thread, String((tu.input as { booking_id?: string }).booking_id ?? ""));
+          if (call.name === "prepare_cancellation") {
+            const r = await prepareCancellation(thread, String(input.booking_id ?? ""));
             if (r.ok) booking = r.proposal;
             content = JSON.stringify(r.ok
               ? { ok: true, prepared: { cancel: `${r.proposal.date} ${r.proposal.startTime} ${r.proposal.branchName} — ${r.proposal.serviceName}` },
                   customer_notified_on_line: r.proposal.notifiedOnLine,
                   next: "Write the reply. The owner cancels it when sending." }
               : { ok: false, error: r.error });
-          } else if (tu.name === "prepare_booking") {
+          } else if (call.name === "prepare_booking") {
             const r = await prepareBooking(thread, {
               branch_id: input.branch_id ?? "", service_id: input.service_id ?? "", date: input.date ?? "", start_time: input.start_time ?? "",
               customer_name: input.customer_name, customer_phone: input.customer_phone,
@@ -539,25 +522,25 @@ export async function draftReply(
                   ...(r.proposal.tightMinutes ? { tight_slot: `only ${r.proposal.tightMinutes} of ${r.proposal.duration} minutes fit — mention it gently and put it in note` } : {}),
                   next: "Write the confirmation reply. The owner books it when sending." }
               : { ok: false, error: r.error });
-          } else if (tu.name === "check_late_arrival") {
-            const li = tu.input as { booking_id?: string; minutes_late?: number };
-            content = JSON.stringify(await checkLateArrival(thread.customerId, String(li.booking_id ?? ""), Number(li.minutes_late ?? 15)));
-          } else if (tu.name === "check_availability" && input.branch_id && /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "")) {
+          } else if (call.name === "check_late_arrival") {
+            content = JSON.stringify(await checkLateArrival(thread.customerId, String(input.booking_id ?? ""), Number(input.minutes_late) || 15));
+          } else if (call.name === "check_availability" && input.branch_id && /^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "")) {
             content = input.date! < today
               ? JSON.stringify({ error: "date is in the past" })
-              : JSON.stringify(await availableStartTimes(input.branch_id, input.date!, Math.max(30, Math.min(240, input.duration_minutes ?? 60))));
+              : JSON.stringify(await availableStartTimes(input.branch_id, input.date!, Math.max(30, Math.min(240, Number(input.duration_minutes) || 60))));
           } else {
             content = JSON.stringify({ error: "invalid input" });
           }
-          results.push({ type: "tool_result", tool_use_id: tu.id, content });
-          trace.tools.push({ name: tu.name, input: tu.input, result: content.slice(0, 4000) });
+          results.push({ functionResponse: { id: call.id, name: call.name, response: JSON.parse(content) as Record<string, unknown> } });
+          trace.tools.push({ name: call.name ?? "", input, result: content.slice(0, 4000) });
         }
-        messages.push({ role: "user", content: results });
+        contents.push({ role: "user", parts: results });
         continue;
       }
 
-      const text = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map(b => b.text).join("");
-      if (!text.trim()) throw new Error(res.stop_reason === "max_tokens" ? "ร่างยาวเกินไป ลองกดร่างใหม่" : `AI ไม่ได้เขียนคำตอบ (${res.stop_reason})`);
+      const text = (res.text ?? "").trim();
+      if (answer?.finishReason === "MAX_TOKENS") throw new Error("ร่างยาวเกินไป ลองกดร่างใหม่");
+      if (!text || (answer?.finishReason && answer.finishReason !== "STOP")) throw new Error(`AI ไม่ได้เขียนคำตอบ (${res.promptFeedback?.blockReason ?? answer?.finishReason ?? "ไม่ทราบสาเหตุ"})`);
       const parsed = JSON.parse(text) as { bubbles: string[]; images?: string[]; note: string; confirms_action?: boolean };
       // A booking card next to a reply that is still asking the customer to
       // choose would let the owner book something nobody agreed to. Only keep it
@@ -579,7 +562,7 @@ export async function draftReply(
     }
     throw new Error("too many availability lookups");
   } catch (e) {
-    const error = e instanceof Anthropic.APIError ? `API ${e.status}: ${e.message}` : e instanceof Error ? e.message : String(e);
+    const error = e instanceof ApiError ? `API ${e.status}: ${e.message}` : e instanceof Error ? e.message : String(e);
     console.error("[inbox] draft failed", threadId, error);
     await prisma.inboxDraft.update({ where: { id: draft.id }, data: { status: "FAILED", error: error.slice(0, 500), trace: trace as unknown as Prisma.InputJsonValue, promptVersion: trace.promptVersion ?? null } });
     return null;
