@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import AdminSidebar from "../AdminSidebar";
 import AdminTabs from "../AdminTabs";
+import RefreshAfterChange from "@/components/admin/RefreshAfterChange";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const me = await getCurrentAdmin();
@@ -14,6 +15,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <AdminSidebar role={me.role} name={me.name} />
       <main className="flex-1 overflow-auto print:overflow-visible">
         <AdminTabs owner={me.role === "OWNER"} />
+        <RefreshAfterChange />
         {children}
       </main>
     </div>

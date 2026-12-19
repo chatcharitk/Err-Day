@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { bookingChanged } from "@/components/admin/RefreshAfterChange";
 import { HeldMembershipCheck } from "@/components/admin/HeldMembershipBanner";
 import CheerPicker, { cheersPayload, type CheerLine } from "@/components/CheerPicker";
 import DiscountAmountInput from "@/components/DiscountAmountInput";
@@ -165,6 +167,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
   const [customPrice, setCustomPrice] = useState("");
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const pathname = usePathname();
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [discountBaht, setDiscountBaht] = useState(0);
@@ -496,6 +499,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
       const sale = await res.json().catch(() => null);
       setReceipt(sale?.receipt ?? null);
       setLastCustomerPhone(customerPhone.trim() || null);
+      bookingChanged(pathname);
       setDone(true);
       setShowMemberPrompt(!!customerPhone.trim());
       setHoldMembership(false);

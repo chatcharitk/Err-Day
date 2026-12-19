@@ -6,7 +6,8 @@ import DiscountAmountInput from "@/components/DiscountAmountInput";
 import CouponPicker, { couponDiscount, couponSaleLine, type PosCoupon } from "@/components/CouponPicker";
 import type { CouponLine } from "@/lib/coupon-rules";
 import { useState, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { bookingChanged } from "@/components/admin/RefreshAfterChange";
 import {
   ArrowLeft, ShoppingBag, Plus, Minus, X, Check, Loader2, Tag,
   Sparkles, ChevronDown, AlertCircle, ReceiptText, PenLine,
@@ -215,6 +216,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
   const [showBranchPicker, setShowBranchPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error,      setError]      = useState("");
+  const pathname = usePathname();
   const [done,       setDone]       = useState(false);
   // Printed on the receipt; cash is the counter default.
   const [paymentMethod, setPaymentMethod] = useState("เงินสด");
@@ -603,6 +605,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
       }
       const sale = await res.json().catch(() => null);
       setReceipt(sale?.receipt ?? null);
+      bookingChanged(pathname);
       setDone(true);
       // The done screen now offers a receipt link, so it stays put until staff
       // dismiss it — auto-resetting after 1.5s would yank the link away.

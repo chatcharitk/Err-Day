@@ -6,7 +6,8 @@ import { useAdminHref } from "@/lib/use-admin-href";
 import Link from "next/link";
 import DiscountAmountInput from "@/components/DiscountAmountInput";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { bookingChanged } from "@/components/admin/RefreshAfterChange";
 import {
   ArrowLeft, Phone, Clock, User, Plus, Trash2, Check, X,
   XCircle, Calendar, Pencil, Loader2, CreditCard,
@@ -124,6 +125,7 @@ function addMinutes(time: string, minutes: number): string {
 
 export default function BookingDetail({ booking: initial, branchServices, branchStaff, allAddons, branches }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
   const ah = useAdminHref();
   const [b, setB] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -174,6 +176,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
       });
       const json = await res.json();
       if (!res.ok) { setErr(json.error ?? "Failed"); return null; }
+      bookingChanged(pathname);
       return json;
     } finally { setBusy(false); }
   };
@@ -198,6 +201,8 @@ export default function BookingDetail({ booking: initial, branchServices, branch
         const json = await res.json().catch(() => ({}));
         setErr(json.error ?? "ไม่สามารถอัปเดตได้");
         setB((x) => ({ ...x, status: prev })); // rollback
+      } else {
+        bookingChanged(pathname);
       }
     } catch {
       setErr("ไม่สามารถอัปเดตได้");
@@ -232,6 +237,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
       });
       const json = await res.json();
       if (!res.ok) { setErr(json.error ?? "ออกใบเสร็จไม่สำเร็จ"); return; }
+      bookingChanged(pathname);
       setB((x) => ({ ...x, receipt: { number: json.number, publicToken: json.publicToken } }));
     } finally {
       setIssuingReceipt(false);
@@ -384,6 +390,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
       });
       const json = await res.json();
       if (!res.ok) { setErr(json.error ?? "Failed"); return; }
+      bookingChanged(pathname);
       const addon = allAddons.find((a) => a.id === addonId);
       if (!addon) return;
       setB((x) => ({
@@ -402,6 +409,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
       const res = await fetch(`/api/admin/bookings/${b.id}/addons/${bookingAddonId}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) { setErr(json.error ?? "Failed"); return; }
+      bookingChanged(pathname);
       const removed = b.addons.find((a) => a.id === bookingAddonId);
       setB((x) => ({
         ...x,

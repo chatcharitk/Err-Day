@@ -1,3 +1,5 @@
+import RefreshAfterChange from "@/components/admin/RefreshAfterChange";
+
 export const metadata = { title: "Mobile Admin — err.day" };
 
 /**
@@ -9,6 +11,7 @@ export default function MobileAdminLayout({ children }: { children: React.ReactN
   return (
     <div className="min-h-screen" style={{ background: "#FDF7F2" }}>
       <div className="max-w-md mx-auto min-h-screen relative bg-white" style={{ boxShadow: "0 0 24px rgba(0,0,0,0.06)" }}>
+        <RefreshAfterChange />
         {children}
       </div>
     </div>
