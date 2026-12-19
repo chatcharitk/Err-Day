@@ -27,7 +27,7 @@ const toBubbles = (text: string) => text.split(/\n\s*\n/).map(b => b.trim()).fil
  * Reply box: starts from the AI draft, editable, sent only when the owner taps
  * Send (and confirms). "แก้ด้วย AI" rewrites the draft from a short instruction.
  */
-export default function Composer({ threadId, customerName, channel, draft }: { threadId: string; customerName: string; channel: string; draft: Draft | null }) {
+export default function Composer({ threadId, customerName, channel, draft, aiOn }: { threadId: string; customerName: string; channel: string; draft: Draft | null; aiOn: boolean }) {
   const isLine = channel === "LINE";
   const via = channel === "FACEBOOK" ? "Facebook" : channel === "INSTAGRAM" ? "Instagram" : "LINE";
   const router = useRouter();
@@ -138,6 +138,7 @@ export default function Composer({ threadId, customerName, channel, draft }: { t
         <p className="text-xs font-semibold flex-1" style={{ color: "#166534" }}>
           {pending ? "AI กำลังร่างคำตอบ…" : draft?.status === "FAILED" ? "AI ร่างไม่สำเร็จ" : ready ? "ร่างจาก AI — แก้ได้ก่อนส่ง" : "พิมพ์คำตอบ"}
         </p>
+        {aiOn && <>
         <button type="button" onClick={() => setShowRewrite(v => !v)} disabled={pending || bubbles.length === 0}
           className="flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg disabled:opacity-40" style={{ border: `1px solid ${BORDER}`, color: TEXT, background: "white" }}>
           <Wand2 size={12} /> แก้ด้วย AI
@@ -146,6 +147,7 @@ export default function Composer({ threadId, customerName, channel, draft }: { t
           className="flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg disabled:opacity-40" style={{ border: `1px solid ${BORDER}`, color: TEXT, background: "white" }}>
           {pending ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} ร่างใหม่
         </button>
+        </>}
       </div>
 
       {showRewrite && (

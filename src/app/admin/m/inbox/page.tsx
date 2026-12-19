@@ -7,6 +7,7 @@ import { lineQuota } from "@/lib/inbox";
 import { draftQuality } from "@/lib/inbox-quality";
 import LiveRefresh from "./LiveRefresh";
 import { channelInfo } from "./channel";
+import { AI_DRAFTS_ON } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "แชทลูกค้า — err.day" };
@@ -71,7 +72,7 @@ export default async function MobileInboxPage() {
           const name = t.customer ? (t.customer.nickname ? `${t.customer.nickname} · ${t.customer.name}` : t.customer.name) : (t.displayName ?? `ลูกค้า ${channelInfo(t.channel).label}`);
           const last = t.messages[0];
           const preview = !last ? "" : `${last.direction === "OUT" ? "แอดมิน: " : ""}${last.kind === "text" ? last.text : last.kind === "sticker" ? "(สติกเกอร์)" : last.kind === "image" ? "(รูปภาพ)" : last.kind === "note" ? "✓ ตอบใน LINE OA แล้ว" : "(ข้อความ)"}`;
-          const draft = t.drafts[0]?.status;
+          const draft = AI_DRAFTS_ON ? t.drafts[0]?.status : undefined;
           return (
             <li key={t.id} style={{ borderBottom: `1px solid ${BORDER}` }}>
               <AdminLink href={`/admin/m/inbox/${t.id}`} className="flex items-center gap-3 px-4 py-3">

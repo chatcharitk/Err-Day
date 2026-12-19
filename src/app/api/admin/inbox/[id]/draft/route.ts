@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
 import { draftReply } from "@/lib/inbox-ai";
+import { AI_DRAFTS_ON } from "@/lib/gemini";
 
 export const maxDuration = 60;
 
@@ -12,6 +13,7 @@ export const maxDuration = 60;
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireAdmin().catch((e: unknown) => e as Response);
   if (gate instanceof Response) return gate;
+  if (!AI_DRAFTS_ON) return NextResponse.json({ error: "ปิด AI อยู่ค่ะ" }, { status: 409 });
   const { id } = await params;
   const latest = await prisma.inboxMessage.findFirst({ where: { threadId: id, direction: "IN" }, orderBy: { createdAt: "desc" }, select: { id: true } });
   if (!latest) return NextResponse.json({ error: "ยังไม่มีข้อความจากลูกค้า" }, { status: 404 });

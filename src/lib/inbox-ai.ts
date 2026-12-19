@@ -1,7 +1,7 @@
 import { ApiError, FunctionCallingConfigMode, ThinkingLevel, type Content, type FunctionDeclaration, type Part } from "@google/genai";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { gemini, GEMINI_MODEL } from "@/lib/gemini";
+import { AI_DRAFTS_ON, gemini, GEMINI_MODEL } from "@/lib/gemini";
 import type { Prisma } from "@/generated/prisma/client";
 import { addMinutes, getTakenSlots, loadDaySnapshot, SALE_ONLY_SKUS } from "@/lib/capacity";
 import { onlineStartTimes } from "@/lib/slots";
@@ -415,6 +415,7 @@ export async function draftReply(
   forMessageId: string | null,
   opts: { debounce?: boolean; instruction?: string; previous?: string[] } = {},
 ) {
+  if (!AI_DRAFTS_ON) return null;
   if (opts.debounce) {
     await new Promise(r => setTimeout(r, DEBOUNCE_MS));
     const latest = await prisma.inboxMessage.findFirst({ where: { threadId, direction: "IN" }, orderBy: { createdAt: "desc" }, select: { id: true } });

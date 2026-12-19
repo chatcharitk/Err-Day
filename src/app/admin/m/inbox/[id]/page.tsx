@@ -8,6 +8,7 @@ import { channelInfo } from "../channel";
 import Composer from "./Composer";
 import type { BookingAction } from "@/lib/inbox-booking";
 import { MENU_IMAGES } from "@/lib/inbox-media";
+import { AI_DRAFTS_ON } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "แชทลูกค้า — err.day" };
@@ -32,7 +33,7 @@ export default async function MobileInboxThreadPage({ params }: { params: Promis
   if (thread.unread > 0) await prisma.inboxThread.update({ where: { id }, data: { unread: 0 } });
 
   const messages = [...thread.messages].reverse();
-  const draft = thread.drafts[0] ?? null;
+  const draft = AI_DRAFTS_ON ? thread.drafts[0] ?? null : null; // off → never show an old draft
   const ch = channelInfo(thread.channel);
   const isLine = thread.channel === "LINE";
   const name = thread.customer ? (thread.customer.nickname ? `${thread.customer.nickname} · ${thread.customer.name}` : thread.customer.name) : (thread.displayName ?? `ลูกค้า ${ch.label}`);
@@ -85,7 +86,7 @@ export default async function MobileInboxThreadPage({ params }: { params: Promis
       </div>
 
       <div className="sticky bottom-0 bg-white px-3 py-3" style={{ borderTop: `1px solid ${BORDER}` }}>
-        <Composer threadId={thread.id} customerName={name} channel={thread.channel} draft={draft && {
+        <Composer aiOn={AI_DRAFTS_ON} threadId={thread.id} customerName={name} channel={thread.channel} draft={draft && {
           id: draft.id, status: draft.status, note: draft.note, error: draft.error,
           bubbles: Array.isArray(draft.bubbles) ? (draft.bubbles as string[]) : [],
           booking: (draft.booking as unknown as BookingAction | null) ?? null, bookingId: draft.bookingId,
