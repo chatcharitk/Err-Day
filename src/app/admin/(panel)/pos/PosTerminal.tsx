@@ -567,10 +567,10 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
   return (
     <div className="h-screen flex flex-col">
       {/* Header */}
-      <div className="px-6 py-4 flex items-center justify-between" style={{ backgroundColor: "#3B2A24" }}>
+      <div className="px-6 py-4 flex items-center justify-between bg-white" style={{ borderBottom: "1px solid #E8D8CC" }}>
         <div>
-          <p className="text-xs uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.4)" }}>POS</p>
-          <h1 className="text-white font-medium text-sm">ขายหน้าร้าน</h1>
+          <p className="text-xs uppercase tracking-widest" style={{ color: "#765D50" }}>POS</p>
+          <h1 className="font-medium text-sm" style={{ color: "#3B2A24" }}>ขายหน้าร้าน</h1>
         </div>
         <div className="flex gap-2">
           {branches.map(b => (
@@ -580,8 +580,8 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
               className="text-xs px-3 py-1.5 rounded-full transition-colors"
               style={
                 b.id === activeBranchId
-                  ? { backgroundColor: "#8B1D24", color: "white" }
-                  : { backgroundColor: "rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.6)" }
+                  ? { backgroundColor: "#8B1D24", color: "white", border: "1px solid #8B1D24" }
+                  : { backgroundColor: "white", color: "#765D50", border: "1px solid #E8D8CC" }
               }
             >
               {b.name.replace("err.day ", "")}
