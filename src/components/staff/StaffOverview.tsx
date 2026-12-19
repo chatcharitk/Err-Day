@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Search, UserPlus, X } from "lucide-react";
 import type { BranchLite, StaffOverviewRow, TodaySlot } from "@/lib/staff-profile";
+import type { PayBalance } from "@/lib/payslip-shared";
 import { STATUS_META, type TodayStatus } from "@/lib/staff-status";
-import { Avatar, BORDER, MUTED, PRIMARY, SOFT, StatusPill, TEXT, WARN, dateTh, hm, hrs, inputCls, payLabel, send } from "./ui";
+import { Avatar, BORDER, MUTED, PRIMARY, SOFT, StatusPill, TEXT, WARN, baht, dateTh, hm, hrs, inputCls, payLabel, send } from "./ui";
 
 interface Props {
   people: StaffOverviewRow[];
@@ -16,7 +17,7 @@ interface Props {
   initialBranch?: string;
 }
 
-const COLS = "@4xl:grid @4xl:grid-cols-[minmax(190px,1.3fr)_minmax(200px,1.4fr)_minmax(190px,1.2fr)_110px_120px_20px] @4xl:items-center @4xl:gap-4";
+const COLS = "@4xl:grid @4xl:grid-cols-[minmax(190px,1.3fr)_minmax(200px,1.4fr)_minmax(190px,1.2fr)_90px_190px_20px] @4xl:items-center @4xl:gap-4";
 
 function slotText(t: TodaySlot) {
   if (!t.clockIn) return null;
@@ -87,7 +88,7 @@ export default function StaffOverview({ people, branches, basePath, initialBranc
       {adding && <AddForm branches={branches} branchId={branch === "all" ? branches[0]?.id ?? "" : branch} people={people} onClose={() => setAdding(false)} />}
 
       <div className={`hidden ${COLS} px-5 pb-2 text-xs font-medium`} style={{ color: MUTED }}>
-        <span>พนักงาน</span><span>วันนี้</span><span>เดือนนี้</span><span>หยุดถัดไป</span><span className="text-right">ฐานเงินเดือน</span><span />
+        <span>พนักงาน</span><span>วันนี้</span><span>เดือนนี้</span><span>หยุดถัดไป</span><span className="text-right">เงินเดือนนี้</span><span />
       </div>
       {shown.length === 0 ? (
         <p className="rounded-2xl bg-white py-10 text-center text-sm" style={{ border: `1px solid ${BORDER}`, color: MUTED }}>ไม่พบพนักงานตามที่เลือก</p>
@@ -136,8 +137,14 @@ export default function StaffOverview({ people, branches, basePath, initialBranc
                   </span>
                   <span className="font-medium tabular-nums text-right" style={p.pay && p.pay.baseSatang <= 0 ? { color: WARN } : undefined}>
                     {p.pay ? payLabel(p.pay) : "—"}
+                    {p.pay?.balance && <span className="hidden @4xl:block text-xs font-normal mt-1"><Paid b={p.pay.balance} /></span>}
                   </span>
                 </span>
+                {p.pay?.balance && (
+                  <span className="flex justify-between gap-3 mt-2 px-3 py-2 rounded-lg text-sm tabular-nums @4xl:hidden" style={{ background: SOFT }}>
+                    <Paid b={p.pay.balance} />
+                  </span>
+                )}
                 <ChevronRight className="hidden @4xl:block w-4 h-4" style={{ color: MUTED }} />
               </Link>
             </li>
@@ -145,6 +152,16 @@ export default function StaffOverview({ people, branches, basePath, initialBranc
         </ul>
       )}
     </div>
+  );
+}
+
+function Paid({ b }: { b: PayBalance }) {
+  const over = b.remainingSatang < 0;
+  return (
+    <>
+      <span className="block" style={{ color: MUTED }}>จ่ายแล้ว <span style={{ color: TEXT }}>{baht(b.paidSatang)}</span></span>
+      <span className="block" style={{ color: over ? WARN : MUTED }}>{over ? "จ่ายเกิน" : "คงเหลือ"} <b className="font-semibold" style={{ color: over ? WARN : PRIMARY }}>{baht(Math.abs(b.remainingSatang))}</b></span>
+    </>
   );
 }
 

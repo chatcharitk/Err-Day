@@ -7,7 +7,7 @@
 import { prisma } from "./prisma";
 import { attendanceLog, type AttendanceLogRow } from "./attendance-log";
 import { bangkokMonthRange, bangkokTodayStr, holidayPaySatang, otRatePerHourSatang } from "./payroll";
-import { buildPayslipDraft, type PayslipLine } from "./payslip";
+import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayslipLine, type SalaryPayment } from "./payslip";
 import { mainRowOf, personKeyOf, personRowIds } from "./staff-person";
 import { decryptPin } from "./staff-auth";
 import { daysWithoutShift, nextDay, todayStatus, type TodayStatus } from "./staff-status";
@@ -41,7 +41,7 @@ export interface StaffOverviewRow {
   nextOff: string | null;
   month: { days: number; lateDays: number; missing: number; otHours: number };
   /** Null for an admin who may not see pay. */
-  pay: { payType: "MONTHLY_SALARY" | "DAILY_WAGE"; baseSatang: number } | null;
+  pay: { payType: "MONTHLY_SALARY" | "DAILY_WAGE"; baseSatang: number; balance: PayBalance | null } | null;
 }
 
 const logFor = (branchId: string, from: string, to: string, staffId = "") =>
@@ -77,6 +77,8 @@ export async function staffOverview(canSeePay: boolean): Promise<{ branches: Bra
   const groups = new Map<string, typeof staff>();
   for (const s of staff) groups.set(personKeyOf(s), [...(groups.get(personKeyOf(s)) ?? []), s]);
 
+  const balances = canSeePay ? await balancesFor([...groups.keys()], today) : null;
+
   const now = nowHm();
   const people = [...groups.entries()].map(([key, rows]): StaffOverviewRow => {
     const ids = new Set(rows.map(r => r.id));
@@ -92,12 +94,33 @@ export async function staffOverview(canSeePay: boolean): Promise<{ branches: Bra
       today: slots,
       nextOff: nextOff(futureShifts.filter(x => ids.has(x.staffId)).map(x => ymdOf(x.date)), today),
       month: monthStats(mine),
-      pay: canSeePay ? { payType: main.payType, baseSatang: main.baseSatang } : null,
+      pay: canSeePay ? { payType: main.payType, baseSatang: main.baseSatang, balance: (main.baseSatang > 0 && balances?.get(key)) || null } : null,
     };
   });
   people.sort((a, b) => a.name.localeCompare(b.name, "th"));
   return { branches, people };
 }
+
+/** This month's paid / left per person, over all their branch rows (retired ones too, like the profile). */
+async function balancesFor(keys: string[], today: string): Promise<Map<string, PayBalance>> {
+  const month = today.slice(0, 7);
+  const all = await prisma.staff.findMany({ select: { id: true, phone: true } });
+  const people = keys.map(key => ({ key, ids: all.filter(r => personKeyOf(r) === key).map(r => r.id) }));
+  const [drafts, slips] = await Promise.all([
+    buildPayslipDrafts(people.map(p => p.ids), month, today),
+    prisma.payslip.findMany({
+      where: { month, status: "ISSUED", OR: [{ personKey: { in: keys } }, { staffIds: { hasSome: people.flatMap(p => p.ids) } }] },
+      select: { personKey: true, staffIds: true, lines: true, paidDailySatang: true },
+    }),
+  ]);
+  // A slip keeps the phone key it was made with, so fall back to the branch rows on it.
+  const slipOf = (p: { key: string; ids: string[] }) =>
+    slips.find(s => s.personKey === p.key) ?? slips.find(s => s.staffIds.some(id => p.ids.includes(id)));
+  return new Map(people.map((p, i) => [p.key, payBalance(drafts[i], slipFigures(slipOf(p)))]));
+}
+
+const slipFigures = (s: { lines: unknown; paidDailySatang: number } | null | undefined) =>
+  s ? { lines: s.lines as PayslipLine[], paidDailySatang: s.paidDailySatang } : null;
 
 /**
  * Someone who moves branch mid-day often has their whole day entered on one
@@ -168,6 +191,12 @@ export interface StaffProfileData {
     normalWorkMinutes: number;
     lines: PayslipLine[];
     pendingDays: number;
+    /** Null for a future month. */
+    balance: PayBalance | null;
+    /** Salary / advances recorded for the month, oldest first. */
+    payments: SalaryPayment[];
+    /** The figures come from the month's pay slip. */
+    fromSlip: boolean;
     history: { at: string; from: number; to: number }[];
     slips: { month: string; netSatang: number; status: string }[];
   } | null;
@@ -214,12 +243,12 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
     }),
     prisma.staffShift.findFirst({ where: { staffId: { in: ids } }, orderBy: { date: "asc" }, select: { date: true } }),
     prisma.booking.count({ where: { staffId: { in: ids }, status: "COMPLETED", date: { gte: start, lte: end } } }),
-    canSeePay && past ? buildPayslipDraft(ids, month) : Promise.resolve(null),
+    canSeePay && past ? buildPayslipDrafts([ids], month, today).then(r => r[0]) : Promise.resolve(null),
     canSeePay
       ? prisma.payslip.findMany({
           where: { OR: [{ personKey: key }, { staffIds: { hasSome: ids } }] },
-          orderBy: { month: "desc" }, take: 6,
-          select: { month: true, netSatang: true, status: true },
+          orderBy: { month: "desc" }, take: 36,
+          select: { month: true, netSatang: true, lines: true, paidDailySatang: true, status: true, updatedAt: true },
         })
       : Promise.resolve([]),
     canSeePay
@@ -231,6 +260,7 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
   ]);
 
   const todaySlots = todayOf(todayLogs ?? logs, today);
+  const slip = slips.find(s => s.month === month && slipIsFinal(s)) ?? null;
   const base = (j: unknown) => (j as { baseSatang?: number } | null)?.baseSatang ?? 0;
   const lastLogin = rows.map(r => r.lastLoginAt).filter(d => d !== null).sort((a, b) => b.getTime() - a.getTime())[0];
 
@@ -261,9 +291,12 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
       holidaySatang: holidayPaySatang(main), normalWorkMinutes: main.normalWorkMinutes,
       lines: draft?.lines ?? [],
       pendingDays: draft?.pendingDays.filter(d => d <= today).length ?? 0,
+      balance: draft ? payBalance(draft, slipFigures(slip)) : null,
+      payments: draft?.salaryPayments ?? [],
+      fromSlip: !!slip,
       history: audits.map(a => ({ at: a.createdAt.toISOString(), from: base(a.before), to: base(a.after) }))
         .filter(a => a.from !== a.to).slice(0, 5),
-      slips,
+      slips: slips.slice(0, 6).map(s => ({ month: s.month, netSatang: s.netSatang, status: s.status })),
     } : null,
   };
 }

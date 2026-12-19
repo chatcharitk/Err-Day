@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, Phone, Trash2 } from "lucide-react";
 import type { ProfileLog, StaffProfileData } from "@/lib/staff-profile";
 import { daysWithoutShift } from "@/lib/staff-status";
+import BalanceCard from "./BalanceCard";
 import ShiftCalendar from "./ShiftCalendar";
 import { Avatar, BORDER, MUTED, PRIMARY, SOFT, StatusPill, TEXT, WARN, baht, dateTh, hm, hrs, inputCls, payLabel, send } from "./ui";
 
@@ -84,7 +85,7 @@ export default function StaffProfile({ data: d, basePath }: { data: StaffProfile
           <TimeLog logs={d.logs} future={d.month > thisMonth} />
         </div>
         <div className="space-y-4 min-w-0">
-          {d.pay && <div className={`space-y-4 ${on("pay")}`}><PayCard d={d} pay={d.pay} /><Earnings d={d} pay={d.pay} /></div>}
+          {d.pay && <div className={`space-y-4 ${on("pay")}`}><BalanceCard key={d.month} d={d} pay={d.pay} expensesPath={basePath.replace(/staff$/, "expenses")} /><PayCard d={d} pay={d.pay} /><Earnings d={d} pay={d.pay} /></div>}
           {!d.pay && tab === "pay" && <p className="text-sm @4xl:hidden" style={{ color: MUTED }}>เฉพาะเจ้าของดูข้อมูลเงินเดือนได้</p>}
           <div className={`space-y-4 ${on("info")}`}><InfoCard d={d} /><BranchCard d={d} basePath={basePath} /></div>
         </div>
@@ -311,7 +312,7 @@ function Earnings({ d, pay }: { d: StaffProfileData; pay: Pay }) {
             <span>รวม</span><span>{baht(total)}</span>
           </div>
           <p className="text-xs mt-1.5" style={{ color: MUTED }}>
-            ฐานคิดเต็มเดือน ส่วนที่เหลือนับเฉพาะวันที่กดจ่ายแล้ว ยังไม่หักอะไร
+            {pay.payType === "DAILY_WAGE" ? "ค่าแรงนับถึงวันนี้" : "ฐานคิดเต็มเดือน"} ส่วนที่เหลือนับเฉพาะวันที่กดจ่ายแล้ว ยังไม่หักอะไร
             {pay.pendingDays > 0 && <span style={{ color: WARN }}> · ยังไม่รวม {pay.pendingDays} วันที่รอจ่าย</span>}
           </p>
         </>

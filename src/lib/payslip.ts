@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { bangkokMonthRange } from "@/lib/payroll";
-import type { PayslipLine } from "@/lib/payslip-shared";
+import type { StaffDailyPayout } from "@/generated/prisma/client";
+import type { PayslipLine, SalaryPayment } from "@/lib/payslip-shared";
 
 export * from "@/lib/payslip-shared";
 
@@ -19,25 +20,58 @@ export interface PayslipDraft {
   /** Days in the month whose daily pay is not confirmed yet — not on the slip. */
   pendingDays: string[];
   /** Salary-category expenses recorded for this person in the month, for the owner to reconcile. */
-  salaryPayments: { date: string; amountSatang: number; notes: string | null }[];
+  salaryPayments: SalaryPayment[];
 }
 
 export async function buildPayslipDraft(staffIds: string[], month: string): Promise<PayslipDraft> {
+  return (await buildPayslipDrafts([staffIds], month))[0];
+}
+
+/**
+ * Same as buildPayslipDraft for several people in one round of queries.
+ * `upTo` (YYYY-MM-DD) leaves daily-wage days after it out of the base — a
+ * planned shift is not earned yet.
+ */
+export async function buildPayslipDrafts(groups: string[][], month: string, upTo?: string): Promise<PayslipDraft[]> {
   const { start, end } = bangkokMonthRange(month);
   const range = { gte: start, lte: end };
+  const staffIds = groups.flat();
   const [staff, payouts, shifts, attendance, bookings, salary] = await Promise.all([
     prisma.staff.findMany({ where: { id: { in: staffIds } }, select: { id: true, payType: true, baseSatang: true } }),
     prisma.staffDailyPayout.findMany({ where: { staffId: { in: staffIds }, date: range } }),
     prisma.staffShift.findMany({ where: { staffId: { in: staffIds }, date: range }, select: { staffId: true, date: true } }),
-    prisma.staffAttendance.findMany({ where: { staffId: { in: staffIds }, date: range }, select: { date: true } }),
-    prisma.booking.findMany({ where: { staffId: { in: staffIds }, date: range, status: "COMPLETED" }, select: { date: true } }),
+    prisma.staffAttendance.findMany({ where: { staffId: { in: staffIds }, date: range }, select: { staffId: true, date: true } }),
+    prisma.booking.findMany({ where: { staffId: { in: staffIds }, date: range, status: "COMPLETED" }, select: { staffId: true, date: true } }),
     prisma.expense.findMany({
-      where: { category: "salary", status: { not: "VOID" }, date: range, vendorRef: { staffId: { in: staffIds } } },
-      select: { date: true, totalAmount: true, notes: true },
+      where: { category: "salary", status: { not: "VOIDED" }, date: range, vendorRef: { staffId: { in: staffIds } } },
+      select: {
+        id: true, date: true, paidAt: true, totalAmount: true, notes: true, status: true, paymentMethod: true,
+        vendorRef: { select: { staffId: true } },
+      },
       orderBy: { date: "asc" },
     }),
   ]);
 
+  return groups.map(ids => {
+    const mine = <T extends { staffId: string | null }>(rows: T[]) => rows.filter(r => r.staffId && ids.includes(r.staffId));
+    return assemble({
+      staff: staff.filter(s => ids.includes(s.id)),
+      payouts: mine(payouts), shifts: mine(shifts), attendance: mine(attendance), bookings: mine(bookings),
+      salary: salary.filter(e => e.vendorRef?.staffId && ids.includes(e.vendorRef.staffId)),
+    }, upTo);
+  });
+}
+
+interface DraftInput {
+  staff: { id: string; payType: string; baseSatang: number }[];
+  payouts: StaffDailyPayout[];
+  shifts: { staffId: string; date: Date }[];
+  attendance: { date: Date }[];
+  bookings: { date: Date }[];
+  salary: { id: string; date: Date; paidAt: Date | null; totalAmount: number; notes: string | null; status: string; paymentMethod: string | null }[];
+}
+
+function assemble({ staff, payouts, shifts, attendance, bookings, salary }: DraftInput, upTo?: string): PayslipDraft {
   const lines: PayslipLine[] = [];
 
   // Base pay — from the row the person worked most shifts on this month.
@@ -46,7 +80,7 @@ export async function buildPayslipDraft(staffIds: string[], month: string): Prom
   if (base?.payType === "MONTHLY_SALARY") {
     lines.push({ kind: "BASE", label: "เงินเดือน", amountSatang: base.baseSatang });
   } else if (base?.payType === "DAILY_WAGE") {
-    const days = new Set([...shifts.map(s => day(s.date)), ...attendance.map(a => day(a.date))]).size;
+    const days = new Set([...shifts.map(s => day(s.date)), ...attendance.map(a => day(a.date))].filter(d => !upTo || d <= upTo)).size;
     lines.push({ kind: "BASE", label: `ค่าแรงรายวัน ${days} วัน × ฿${baht(base.baseSatang)}`, amountSatang: base.baseSatang * days });
   }
 
@@ -77,6 +111,11 @@ export async function buildPayslipDraft(staffIds: string[], month: string): Prom
     lines,
     paidDailySatang: commission + ot + holiday + tips + travel + adjustment,
     pendingDays,
-    salaryPayments: salary.map(e => ({ date: day(e.date), amountSatang: e.totalAmount, notes: e.notes })),
+    salaryPayments: salary.map(e => ({
+      id: e.id, date: day(e.date), amountSatang: e.totalAmount, notes: e.notes,
+      // paidAt is a real moment: read it as a Bangkok day.
+      paidDate: e.paidAt ? day(new Date(e.paidAt.getTime() + 7 * 3600000)) : null,
+      confirmed: e.status === "CONFIRMED", paymentMethod: e.paymentMethod,
+    })),
   };
 }
