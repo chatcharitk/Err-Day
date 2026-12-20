@@ -73,7 +73,11 @@ export default function Composer({ threadId, customerName, channel, draft, aiOn 
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(instr ? { instruction: instr, previous: bubbles } : {}),
       });
-      if (!res.ok) setErr((await res.json().catch(() => ({}))).error ?? "ร่างไม่สำเร็จ");
+      if (!res.ok) { // keep what was typed
+        setErr((await res.json().catch(() => ({}))).error ?? "ร่างไม่สำเร็จ");
+        router.refresh();
+        return;
+      }
       setText(""); setLoadedId(null); setShowRewrite(false); setInstruction("");
       router.refresh();
     } finally { setBusy(""); }
@@ -150,7 +154,7 @@ export default function Composer({ threadId, customerName, channel, draft, aiOn 
         </>}
       </div>
 
-      {showRewrite && (
+      {aiOn && showRewrite && (
         <div className="rounded-xl p-2 space-y-1.5" style={{ background: "#F6FBF7", border: "1px solid #BBE5C8" }}>
           <div className="flex flex-wrap gap-1">
             {QUICK.map(q => (

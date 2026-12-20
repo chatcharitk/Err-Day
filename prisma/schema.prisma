@@ -1499,3 +1499,11 @@ model RestockRequest {
   @@index([status, createdAt])
   @@index([branchId, createdAt])
 }
+
+/// Small on/off settings the owner changes from the app (key → value).
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}

@@ -1,7 +1,8 @@
 import { ApiError, FunctionCallingConfigMode, ThinkingLevel, type Content, type FunctionDeclaration, type Part } from "@google/genai";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { AI_DRAFTS_ON, gemini, GEMINI_MODEL } from "@/lib/gemini";
+import { gemini, GEMINI_MODEL } from "@/lib/gemini";
+import { aiDraftsOn } from "@/lib/ai-drafts";
 import type { Prisma } from "@/generated/prisma/client";
 import { addMinutes, getTakenSlots, loadDaySnapshot, SALE_ONLY_SKUS } from "@/lib/capacity";
 import { onlineStartTimes } from "@/lib/slots";
@@ -415,12 +416,12 @@ export async function draftReply(
   forMessageId: string | null,
   opts: { debounce?: boolean; instruction?: string; previous?: string[] } = {},
 ) {
-  if (!AI_DRAFTS_ON) return null;
   if (opts.debounce) {
     await new Promise(r => setTimeout(r, DEBOUNCE_MS));
     const latest = await prisma.inboxMessage.findFirst({ where: { threadId, direction: "IN" }, orderBy: { createdAt: "desc" }, select: { id: true } });
     if (latest?.id !== forMessageId) return null;
   }
+  if (!await aiDraftsOn()) return null; // owner's switch, read after the wait
   const thread = await prisma.inboxThread.findUnique({ where: { id: threadId }, select: { customerId: true, externalUserId: true, channel: true } });
   if (!thread) return null;
 

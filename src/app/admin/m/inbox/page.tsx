@@ -7,7 +7,8 @@ import { lineQuota } from "@/lib/inbox";
 import { draftQuality } from "@/lib/inbox-quality";
 import LiveRefresh from "./LiveRefresh";
 import { channelInfo } from "./channel";
-import { AI_DRAFTS_ON } from "@/lib/gemini";
+import { aiDraftsState } from "@/lib/ai-drafts";
+import AiSwitch from "./AiSwitch";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "แชทลูกค้า — err.day" };
@@ -23,7 +24,9 @@ function ago(d: Date) {
 }
 
 export default async function MobileInboxPage() {
-  if (!await getCurrentAdmin()) redirect("/admin/login?next=/admin/m/inbox");
+  const me = await getCurrentAdmin();
+  if (!me) redirect("/admin/login?next=/admin/m/inbox");
+  const { on: aiOn, since } = await aiDraftsState();
   const quotaP = lineQuota();
   const qualityP = draftQuality(7);
   const threads = await prisma.inboxThread.findMany({
@@ -31,7 +34,7 @@ export default async function MobileInboxPage() {
     include: {
       customer: { select: { name: true, nickname: true } },
       messages: { orderBy: { createdAt: "desc" }, take: 1, select: { direction: true, kind: true, text: true } },
-      drafts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } },
+      drafts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, createdAt: true } },
     },
   });
   const [quota, quality] = await Promise.all([quotaP, qualityP]);
@@ -41,9 +44,9 @@ export default async function MobileInboxPage() {
       <LiveRefresh />
       <div className="sticky top-0 z-10 flex items-center gap-2 px-4 py-3 bg-white" style={{ borderBottom: `1px solid ${BORDER}` }}>
         <AdminLink href="/admin/m" className="p-1" style={{ color: MUTED }}><ArrowLeft size={18} /></AdminLink>
-        <p className="font-medium flex-1" style={{ color: TEXT }}>แชทลูกค้า · AI ช่วยร่าง</p>
-        <span className="text-[11px] px-2 py-0.5 rounded-full" style={{ background: "#FEF3C7", color: "#92400E" }}>ทดลอง</span>
+        <p className="font-medium flex-1" style={{ color: TEXT }}>แชทลูกค้า</p>
       </div>
+      <AiSwitch on={aiOn} canToggle={me.role === "OWNER"} />
       {quota && (
         <div className="px-4 py-2 text-[11px] flex items-center gap-2" style={{ borderBottom: `1px solid ${BORDER}`, color: pct > 0.9 ? "#B91C1C" : MUTED }}>
           <span className="shrink-0">โควตา LINE เดือนนี้</span>
@@ -72,7 +75,7 @@ export default async function MobileInboxPage() {
           const name = t.customer ? (t.customer.nickname ? `${t.customer.nickname} · ${t.customer.name}` : t.customer.name) : (t.displayName ?? `ลูกค้า ${channelInfo(t.channel).label}`);
           const last = t.messages[0];
           const preview = !last ? "" : `${last.direction === "OUT" ? "แอดมิน: " : ""}${last.kind === "text" ? last.text : last.kind === "sticker" ? "(สติกเกอร์)" : last.kind === "image" ? "(รูปภาพ)" : last.kind === "note" ? "✓ ตอบใน LINE OA แล้ว" : "(ข้อความ)"}`;
-          const draft = AI_DRAFTS_ON ? t.drafts[0]?.status : undefined;
+          const draft = aiOn && t.drafts[0] && t.drafts[0].createdAt >= since ? t.drafts[0].status : undefined;
           return (
             <li key={t.id} style={{ borderBottom: `1px solid ${BORDER}` }}>
               <AdminLink href={`/admin/m/inbox/${t.id}`} className="flex items-center gap-3 px-4 py-3">
