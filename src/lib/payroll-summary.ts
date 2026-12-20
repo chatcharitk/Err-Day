@@ -33,7 +33,8 @@ export function thaiDay(ymd: string): string {
   });
 }
 
-export function buildDailySummary(branchName: string, ymd: string, rows: StaffPayoutRow[]): string {
+/** One block per person with something to pay on top of base, plus their sum. */
+function payBlocks(rows: StaffPayoutRow[]): { blocks: string[]; sum: number } {
   const blocks: string[] = [];
   let sum = 0;
   for (const r of rows) {
@@ -54,7 +55,31 @@ export function buildDailySummary(branchName: string, ymd: string, rows: StaffPa
     lines.push(`รวม ${baht(total)}`);
     blocks.push(lines.join("\n"));
   }
+  return { blocks, sum };
+}
+
+const NOTHING = "วันนี้ไม่มียอดค่าคอม / OT / ทิป";
+const RULE = "━━━━━━━━━━";
+
+export function buildDailySummary(branchName: string, ymd: string, rows: StaffPayoutRow[]): string {
+  const { blocks, sum } = payBlocks(rows);
   const head = `📋 สรุปค่าตอบแทน ${thaiDay(ymd)}\n📍 ${branchName}`;
-  if (blocks.length === 0) return `${head}\n\nวันนี้ไม่มียอดค่าคอม / OT / ทิป`;
-  return `${head}\n\n${blocks.join("\n\n")}\n\n━━━━━━━━━━\nรวมที่ต้องจ่าย ${baht(sum)}`;
+  if (blocks.length === 0) return `${head}\n\n${NOTHING}`;
+  return `${head}\n\n${blocks.join("\n\n")}\n\n${RULE}\nรวมที่ต้องจ่าย ${baht(sum)}`;
+}
+
+/** The same report for every branch in one message: a section and subtotal per branch, then the grand total. */
+export function buildAllBranchesSummary(
+  ymd: string,
+  branches: { name: string; rows: StaffPayoutRow[] }[],
+): string {
+  const parts = branches.map((b) => ({ name: b.name, ...payBlocks(b.rows) }));
+  const head = `📋 สรุปค่าตอบแทน ${thaiDay(ymd)} (ทุกสาขา)`;
+  const sections = parts.map((p) =>
+    p.blocks.length === 0
+      ? `${RULE}\n📍 ${p.name}\n${RULE}\n\n${NOTHING}`
+      : `${RULE}\n📍 ${p.name}\n${RULE}\n\n${p.blocks.join("\n\n")}\n\nรวมสาขานี้ ${baht(p.sum)}`,
+  );
+  const total = parts.reduce((n, p) => n + p.sum, 0);
+  return `${head}\n\n${sections.join("\n\n")}\n\n${RULE}\n💰 รวมทุกสาขา ${baht(total)}`;
 }

@@ -10,7 +10,7 @@ import SettingsTab, {
   type AddonCfg,
 } from "./PayrollSettings";
 import FinanceHistory from "@/components/FinanceHistory";
-import { buildDailySummary } from "@/lib/payroll-summary";
+import { buildAllBranchesSummary, buildDailySummary } from "@/lib/payroll-summary";
 import css from "@/components/Finance.module.css";
 
 interface Branch {
@@ -23,6 +23,8 @@ interface Props {
   activeDate: string;
   todayStr: string;
   rows: StaffPayoutRow[];
+  /** The day's rows for every branch, for the all-branches report. */
+  branchRows: { branchId: string; name: string; rows: StaffPayoutRow[] }[];
   staffConfig: StaffCfg[];
   services: ServiceCfg[];
   addons: AddonCfg[];
@@ -83,6 +85,7 @@ export default function PayrollView(props: Props) {
     activeDate,
     todayStr,
     rows,
+    branchRows,
     basePath = "/admin/payroll",
   } = props;
   const [tab, setTab] = useState("daily");
@@ -93,6 +96,11 @@ export default function PayrollView(props: Props) {
     () => buildDailySummary(branchName, activeDate, rows),
     [branchName, activeDate, rows],
   );
+  const allText = useMemo(
+    () => buildAllBranchesSummary(activeDate, branchRows),
+    [activeDate, branchRows],
+  );
+  const pendingIn = (list: StaffPayoutRow[]) => list.filter((r) => dayState(r) === "pending").map((r) => r.name);
   // Mobile already shows "ค่าตอบแทนพนักงาน" in its own sticky header (see
   // admin/m/payroll/page.tsx), so repeating it here as a big h1 + subtitle is
   // pure duplication there. Desktop has no page-level title of its own, so it
@@ -153,7 +161,14 @@ export default function PayrollView(props: Props) {
       )}
       {tab === "daily" && (
         <DaySummary
-          text={summaryText}
+          all={{
+            text: allText,
+            pending: branchRows
+              .map((b) => ({ name: b.name, people: pendingIn(b.rows) }))
+              .filter((b) => b.people.length > 0)
+              .map((b) => `${b.name}: ${b.people.join(", ")}`),
+          }}
+          one={{ text: summaryText, pending: pendingIn(rows).length ? [pendingIn(rows).join(", ")] : [] }}
         />
       )}
       {tab === "daily" && (
@@ -222,7 +237,10 @@ export default function PayrollView(props: Props) {
   );
 }
 /** One-tap daily report: copy it, or open LINE's share sheet to send it to whoever pays the staff. */
-function DaySummary({ text }: { text: string }) {
+type Summary = { text: string; pending: string[] };
+function DaySummary({ all, one }: { all: Summary; one: Summary }) {
+  const [scope, setScope] = useState<"all" | "one">("all");
+  const { text, pending } = scope === "all" ? all : one;
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -260,6 +278,24 @@ function DaySummary({ text }: { text: string }) {
           ส่งทาง LINE
         </a>
       </div>
+      <div role="group" aria-label="เลือกสาขาในข้อความ" style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        {([["all", "ทุกสาขา"], ["one", "เฉพาะสาขานี้"]] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={scope === id}
+            onClick={() => { setScope(id); setCopied(false); }}
+            style={{ ...btn, padding: "5px 12px", fontSize: 12.5, ...(scope === id ? { background: "#3B2A24", color: "white", border: "1px solid #3B2A24" } : {}) }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {pending.length > 0 && (
+        <p className={css.warning} style={{ margin: "0 0 8px", fontSize: 12.5, whiteSpace: "pre-line" }}>
+          {`ยังรอตรวจ ยอดอาจเปลี่ยน\n${pending.join("\n")}`}
+        </p>
+      )}
       <pre style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 12.5, lineHeight: 1.6, fontFamily: "inherit", color: "#3B2A24" }}>
         {text}
       </pre>

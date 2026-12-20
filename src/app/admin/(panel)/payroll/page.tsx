@@ -24,8 +24,9 @@ export default async function PayrollPage({
     : (branches[0]?.id ?? "");
   const activeDate = date || bangkokTodayStr();
 
-  const [rows, staffConfig, services, addons] = await Promise.all([
-    activeBranchId ? computeBranchDailyPayout(activeBranchId, activeDate) : Promise.resolve([]),
+  const [branchRows, staffConfig, services, addons] = await Promise.all([
+    // Every branch, not just the one on screen: the daily report can be copied for all of them at once.
+    Promise.all(branches.map(async b => ({ branchId: b.id, name: b.name, rows: await computeBranchDailyPayout(b.id, activeDate) }))),
     prisma.staff.findMany({
       where: { isActive: true },
       orderBy: [{ branchId: "asc" }, { name: "asc" }],
@@ -42,6 +43,7 @@ export default async function PayrollPage({
       select: { id: true, nameTh: true, name: true, commissionSatang: true },
     }),
   ]);
+  const rows = branchRows.find(b => b.branchId === activeBranchId)?.rows ?? [];
 
   return (
     <PayrollView
@@ -50,6 +52,7 @@ export default async function PayrollPage({
       activeDate={activeDate}
       todayStr={bangkokTodayStr()}
       rows={rows}
+      branchRows={branchRows}
       staffConfig={staffConfig.map(s => ({
         id: s.id, name: s.name, branchId: s.branchId,
         payType: s.payType, baseSatang: s.baseSatang, payCadence: s.payCadence,
