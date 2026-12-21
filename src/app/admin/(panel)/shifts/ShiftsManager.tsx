@@ -55,6 +55,17 @@ function sameDay(a: string, b: Date): boolean {
   return a.slice(0, 10) === ymd(b);
 }
 
+/** "err.day สาขาบางนา" → "บางนา" (short label for cross-branch hints). */
+function shortName(name: string): string {
+  return name.replace(/^err\.day\s*/i, "").replace(/^สาขา/, "").replace(/เซ็นทรัลเวิลด์/, "เซ็นทรัล").trim() || name;
+}
+
+/** สาขา 1, 2, 3 order the shop uses; any new branch goes after. */
+const BRANCH_ORDER = ["branch-sukhumvit", "branch-bangna", "branch-centralworld"];
+const ALL = "all";
+
+const hm = (t: string) => t.replace(/^0/, "").replace(/:00$/, "");
+
 function formatRangeLabel(start: Date, end: Date): string {
   const sameMonth = start.getMonth() === end.getMonth();
   const sameYear  = start.getFullYear() === end.getFullYear();
@@ -71,39 +82,53 @@ function formatRangeLabel(start: Date, end: Date): string {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function ShiftsManager({ branches }: { branches: Branch[] }) {
-  const [branchId,  setBranchId]  = useState(() => defaultBranchId(branches));
+  const ordered = useMemo(() => [...branches].sort((a, b) => {
+    const ia = BRANCH_ORDER.indexOf(a.id), ib = BRANCH_ORDER.indexOf(b.id);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.name.localeCompare(b.name);
+  }), [branches]);
+  // All branches side by side by default; the picker narrows to one.
+  const [branchId,  setBranchId]  = useState(() => (branches.length > 1 ? ALL : defaultBranchId(branches)));
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [staff,     setStaff]     = useState<StaffWithShifts[]>([]);
+  const [byBranch,  setByBranch]  = useState<Record<string, StaffWithShifts[]>>({});
   const [loading,   setLoading]   = useState(false);
   const [editing,   setEditing]   = useState<{ staffId: string; staffName: string; date: Date; existing: Shift | null } | null>(null);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const weekEnd = days[6];
 
+  // Every branch is loaded even when one is picked: its rows show where a person works elsewhere that day.
   const fetchData = useCallback(async () => {
     if (!branchId) return;
     setLoading(true);
     try {
-      const url = `/api/admin/branches/${branchId}/shifts?from=${ymd(weekStart)}&to=${ymd(weekEnd)}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      setStaff(data.staff ?? []);
+      const results = await Promise.all(ordered.map(async (b) => {
+        const res = await fetch(`/api/admin/branches/${b.id}/shifts?from=${ymd(weekStart)}&to=${ymd(weekEnd)}`);
+        const data = await res.json();
+        return [b.id, (data.staff ?? []) as StaffWithShifts[]] as const;
+      }));
+      setByBranch(Object.fromEntries(results));
     } catch (e) {
       console.error(e);
     } finally {
       setLoading(false);
     }
-  }, [branchId, weekStart, weekEnd]);
+  }, [branchId, ordered, weekStart, weekEnd]);
 
+  const shown = branchId === ALL ? ordered : ordered.filter((b) => b.id === branchId);
+
+  // Same person = same name across branch rows (each branch has its own Staff row).
+  const elsewhere = (branch: string, name: string, day: Date): string[] =>
+    ordered.filter((b) => b.id !== branch).flatMap((b) =>
+      (byBranch[b.id] ?? []).filter((x) => x.name === name)
+        .flatMap((x) => x.shifts.filter((sh) => sameDay(sh.date, day))
+          .map((sh) => `${shortName(b.name)} ${hm(sh.startTime)}–${hm(sh.endTime)}`)));
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- load the week when it or the branch changes
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const goToToday = () => setWeekStart(startOfWeek(new Date()));
   const prevWeek  = () => setWeekStart(addDays(weekStart, -7));
   const nextWeek  = () => setWeekStart(addDays(weekStart, 7));
-
-  // Find a staff member's shift on a given date (or null)
-  const getShift = (s: StaffWithShifts, day: Date): Shift | null =>
-    s.shifts.find((sh) => sameDay(sh.date, day)) ?? null;
 
   // Apply most-recent shift template to all 7 days for this staff (only fills empty days)
   const applyToWeek = async (s: StaffWithShifts) => {
@@ -112,7 +137,7 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
     setLoading(true);
     try {
       for (const day of days) {
-        if (getShift(s, day)) continue; // skip days that already have a shift
+        if (shiftOn(s, day)) continue; // skip days that already have a shift
         await fetch(`/api/admin/staff/${s.id}/shifts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -152,13 +177,14 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
               className="text-sm px-3 py-2 rounded-lg bg-white"
               style={{ border: "1.5px solid #E8D8CC", color: "#3B2A24" }}
             >
-              {branches.map((b) => (
+              {ordered.length > 1 && <option value={ALL}>ทุกสาขา</option>}
+              {ordered.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
             </select>
           </div>
 
-          {branchId && <LinePushButton branchId={branchId} kind="shifts" />}
+          {branchId && branchId !== ALL && <LinePushButton branchId={branchId} kind="shifts" />}
 
           {/* Week navigation */}
           <div className="flex items-center gap-1 ml-auto">
@@ -193,106 +219,19 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
           <div className="w-80 max-w-full"><StaffVisibilityToggle week={ymd(weekStart)} /></div>
         </div>
 
-        {/* Grid */}
-        {staff.length === 0 ? (
-          <div className="text-center py-16 rounded-2xl bg-white" style={{ border: "1.5px solid #E8D8CC" }}>
-            <p className="text-sm" style={{ color: "#A08070" }}>
-              {loading ? "กำลังโหลด..." : "ไม่มีพนักงานในสาขานี้"}
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-white overflow-hidden" style={{ border: "1.5px solid #E8D8CC" }}>
-            {/* Day header */}
-            <div className="grid" style={{ gridTemplateColumns: "200px repeat(7, 1fr) 110px" }}>
-              <div className="px-4 py-3 text-xs uppercase tracking-widest" style={{ color: "#A08070", borderBottom: "1px solid #F0E4D8" }}>
-                พนักงาน
-              </div>
-              {days.map((d, i) => {
-                const isToday = ymd(d) === ymd(new Date());
-                return (
-                  <div
-                    key={i}
-                    className="px-2 py-3 text-center"
-                    style={{ borderBottom: "1px solid #F0E4D8", borderLeft: "1px solid #F0E4D8" }}
-                  >
-                    <p className="text-xs uppercase tracking-widest" style={{ color: "#A08070" }}>
-                      {DAY_LABELS_TH[i]} <span className="opacity-60">{DAY_LABELS_EN[i]}</span>
-                    </p>
-                    <p className="text-sm font-medium mt-0.5"
-                      style={{ color: isToday ? "#8B1D24" : "#3B2A24" }}>
-                      {d.getDate()}
-                    </p>
-                  </div>
-                );
-              })}
-              <div className="px-2 py-3 text-xs uppercase tracking-widest text-center"
-                style={{ color: "#A08070", borderBottom: "1px solid #F0E4D8", borderLeft: "1px solid #F0E4D8" }}>
-                การกระทำ
-              </div>
-            </div>
-
-            {/* Staff rows */}
-            {staff.map((s, rowIdx) => (
-              <div
-                key={s.id}
-                className="grid items-center"
-                style={{
-                  gridTemplateColumns: "200px repeat(7, 1fr) 110px",
-                  borderBottom: rowIdx < staff.length - 1 ? "1px solid #F0E4D8" : undefined,
-                }}
-              >
-                {/* Staff cell */}
-                <div className="px-4 py-3 flex items-center gap-2">
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold flex-shrink-0"
-                    style={{ background: "#F0E4D8", color: "#5C4A42" }}
-                  >
-                    {s.name.slice(0, 1)}
-                  </div>
-                  <p className="text-sm font-medium truncate" style={{ color: "#3B2A24" }}>{s.name}</p>
-                </div>
-
-                {/* Day cells */}
-                {days.map((day, i) => {
-                  const shift = getShift(s, day);
-                  return (
-                    <div
-                      key={i}
-                      className="p-1.5"
-                      style={{ borderLeft: "1px solid #F0E4D8" }}
-                    >
-                      <button
-                        onClick={() => setEditing({ staffId: s.id, staffName: s.name, date: day, existing: shift })}
-                        className="w-full py-2 rounded-md text-xs transition-colors"
-                        style={
-                          shift
-                            ? { background: "#FFF0E8", color: "#8B1D24", border: "1px solid #F4D5C8", fontWeight: 500 }
-                            : { background: "#FAF5F0", color: "#C4B0A4", border: "1px dashed #E8D8CC" }
-                        }
-                      >
-                        {shift ? `${shift.startTime}–${shift.endTime}` : "OFF"}
-                      </button>
-                    </div>
-                  );
-                })}
-
-                {/* Action cell */}
-                <div className="p-1.5 flex items-center justify-center" style={{ borderLeft: "1px solid #F0E4D8" }}>
-                  <button
-                    onClick={() => applyToWeek(s)}
-                    disabled={s.shifts.length === 0 || loading}
-                    title="ใช้กะล่าสุดกับวันที่ยังว่างทั้งสัปดาห์"
-                    className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-md transition-colors disabled:opacity-40"
-                    style={{ color: "#6B5245", border: "1px solid #E8D8CC", background: "white" }}
-                  >
-                    <Copy className="w-3 h-3" />
-                    ทั้งสัปดาห์
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        {shown.map((b) => (
+          <BranchGrid
+            key={b.id}
+            title={branchId === ALL ? b.name : null}
+            branchId={b.id}
+            staff={byBranch[b.id] ?? []}
+            days={days}
+            loading={loading}
+            elsewhere={(name, day) => elsewhere(b.id, name, day)}
+            onEdit={(s, day, shift) => setEditing({ staffId: s.id, staffName: `${s.name} · ${shortName(b.name)}`, date: day, existing: shift })}
+            onApplyWeek={applyToWeek}
+          />
+        ))}
 
         {/* Legend */}
         <div className="flex items-center gap-4 mt-4 text-xs" style={{ color: "#A08070" }}>
@@ -324,6 +263,134 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
         />
       )}
     </main>
+  );
+}
+
+/** A staff member's shift on a given date (or null). */
+function shiftOn(s: StaffWithShifts, day: Date): Shift | null {
+  return s.shifts.find((sh) => sameDay(sh.date, day)) ?? null;
+}
+
+// ── One branch's week grid ────────────────────────────────────────────────────
+
+function BranchGrid({
+  title, branchId, staff, days, loading, elsewhere, onEdit, onApplyWeek,
+}: {
+  title:       string | null;
+  branchId:    string;
+  staff:       StaffWithShifts[];
+  days:        Date[];
+  loading:     boolean;
+  elsewhere:   (name: string, day: Date) => string[];
+  onEdit:      (s: StaffWithShifts, day: Date, shift: Shift | null) => void;
+  onApplyWeek: (s: StaffWithShifts) => void;
+}) {
+  const cols = "200px repeat(7, minmax(0, 1fr)) 110px";
+  const today = ymd(new Date());
+  return (
+    <section className="mb-6">
+      {title && (
+        <div className="flex items-center gap-3 mb-2">
+          <h2 className="text-lg font-medium" style={{ color: "#3B2A24" }}>{title}</h2>
+          <LinePushButton branchId={branchId} kind="shifts" />
+        </div>
+      )}
+      {staff.length === 0 ? (
+        <div className="text-center py-10 rounded-2xl bg-white" style={{ border: "1.5px solid #E8D8CC" }}>
+          <p className="text-sm" style={{ color: "#A08070" }}>
+            {loading ? "กำลังโหลด..." : "ไม่มีพนักงานในสาขานี้"}
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-white overflow-hidden" style={{ border: "1.5px solid #E8D8CC" }}>
+          {/* Day header */}
+          <div className="grid" style={{ gridTemplateColumns: cols }}>
+            <div className="px-4 py-3 text-xs uppercase tracking-widest" style={{ color: "#A08070", borderBottom: "1px solid #F0E4D8" }}>
+              พนักงาน
+            </div>
+            {days.map((d, i) => (
+              <div key={i} className="px-2 py-3 text-center" style={{ borderBottom: "1px solid #F0E4D8", borderLeft: "1px solid #F0E4D8" }}>
+                <p className="text-xs uppercase tracking-widest" style={{ color: "#A08070" }}>
+                  {DAY_LABELS_TH[i]} <span className="opacity-60">{DAY_LABELS_EN[i]}</span>
+                </p>
+                <p className="text-sm font-medium mt-0.5" style={{ color: ymd(d) === today ? "#8B1D24" : "#3B2A24" }}>
+                  {d.getDate()}
+                </p>
+              </div>
+            ))}
+            <div className="px-2 py-3 text-xs uppercase tracking-widest text-center"
+              style={{ color: "#A08070", borderBottom: "1px solid #F0E4D8", borderLeft: "1px solid #F0E4D8" }}>
+              การกระทำ
+            </div>
+          </div>
+
+          {/* Staff rows */}
+          {staff.map((s) => (
+            <div key={s.id} className="grid items-center" style={{ gridTemplateColumns: cols, borderBottom: "1px solid #F0E4D8" }}>
+              <div className="px-4 py-3 flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold flex-shrink-0"
+                  style={{ background: "#F0E4D8", color: "#5C4A42" }}>
+                  {s.name.slice(0, 1)}
+                </div>
+                <p className="text-sm font-medium truncate" style={{ color: "#3B2A24" }}>{s.name}</p>
+              </div>
+
+              {days.map((day, i) => {
+                const shift = shiftOn(s, day);
+                const other = elsewhere(s.name, day);
+                return (
+                  <div key={i} className="p-1.5" style={{ borderLeft: "1px solid #F0E4D8" }}>
+                    <button
+                      onClick={() => onEdit(s, day, shift)}
+                      title={other.length ? `มีกะที่ ${other.join(", ")}` : undefined}
+                      className="w-full py-2 rounded-md text-xs transition-colors leading-tight"
+                      style={
+                        shift
+                          ? { background: "#FFF0E8", color: "#8B1D24", border: "1px solid #F4D5C8", fontWeight: 500 }
+                          : { background: "#FAF5F0", color: "#C4B0A4", border: "1px dashed #E8D8CC" }
+                      }
+                    >
+                      {shift ? `${shift.startTime}–${shift.endTime}` : other.length ? "" : "OFF"}
+                      {other.map((o) => (
+                        <span key={o} className="block text-[10px] font-normal" style={{ color: "#8A7064" }}>{o}</span>
+                      ))}
+                    </button>
+                  </div>
+                );
+              })}
+
+              <div className="p-1.5 flex items-center justify-center" style={{ borderLeft: "1px solid #F0E4D8" }}>
+                <button
+                  onClick={() => onApplyWeek(s)}
+                  disabled={s.shifts.length === 0 || loading}
+                  title="ใช้กะล่าสุดกับวันที่ยังว่างทั้งสัปดาห์"
+                  className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-md transition-colors disabled:opacity-40"
+                  style={{ color: "#6B5245", border: "1px solid #E8D8CC", background: "white" }}
+                >
+                  <Copy className="w-3 h-3" />
+                  ทั้งสัปดาห์
+                </button>
+              </div>
+            </div>
+          ))}
+
+          {/* Head count per day */}
+          <div className="grid items-center" style={{ gridTemplateColumns: cols, background: "#FAF5F0" }}>
+            <div className="px-4 py-2 text-xs" style={{ color: "#A08070" }}>คนทำงาน</div>
+            {days.map((day, i) => {
+              const n = staff.filter((s) => shiftOn(s, day)).length;
+              return (
+                <div key={i} className="py-2 text-center text-xs font-medium"
+                  style={{ borderLeft: "1px solid #F0E4D8", color: n < 2 ? "#DC2626" : "#5C4A42" }}>
+                  {n} คน
+                </div>
+              );
+            })}
+            <div style={{ borderLeft: "1px solid #F0E4D8" }} />
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
