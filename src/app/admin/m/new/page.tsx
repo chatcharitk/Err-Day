@@ -2,6 +2,7 @@ import { servicesOfferedWhere, serviceOfferedOn } from "@/lib/addon-availability
 import { addonsOfferedWhere } from "@/lib/addon-availability";
 import { prisma } from "@/lib/prisma";
 import { BRANCH_ORDER } from "@/lib/branch-order";
+import { PLAN_PEOPLE } from "@/lib/plan-board";
 import { defaultBranchId } from "@/lib/utils";
 import NewBookingForm from "./NewBookingForm";
 
@@ -14,9 +15,14 @@ function toLocalDateStr(d: Date): string {
 export default async function NewBookingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ branchId?: string; date?: string; time?: string; staffId?: string }>;
+  searchParams: Promise<{ branchId?: string; date?: string; time?: string; staffId?: string; people?: string; n?: string }>;
 }) {
-  const { branchId, date, time, staffId } = await searchParams;
+  const { branchId, date, time, staffId, people, n } = await searchParams;
+  // A group from the planning board is booked one customer at a time: `n` of `people`,
+  // with the chosen stylists (comma-separated) handed out in order.
+  const of = Math.min(Math.max(Math.trunc(Number(people)) || 1, 1), PLAN_PEOPLE.length);
+  const nth = Math.min(Math.max(Math.trunc(Number(n)) || 1, 1), of);
+  const wantedStaff = staffId?.split(",")[nth - 1];
 
   const branches = await prisma.branch.findMany({
     where:   { isActive: true },
@@ -51,6 +57,8 @@ export default async function NewBookingPage({
 
   return (
     <NewBookingForm
+      key={nth}
+      group={{ n: nth, of }}
       branches={branches}
       activeBranchId={activeBranchId}
       defaultDate={date ?? toLocalDateStr(new Date())}
@@ -64,7 +72,7 @@ export default async function NewBookingPage({
         memberDiscountPercent: bs.service.memberDiscountPercent ?? 0,
       }))}
       defaultTime={time ?? ""}
-      defaultStaffId={branchStaff.find((s) => s.id === staffId)?.id ?? ""}
+      defaultStaffId={branchStaff.find((s) => s.id === wantedStaff)?.id ?? ""}
       branchStaff={branchStaff}
       addons={addons}
     />

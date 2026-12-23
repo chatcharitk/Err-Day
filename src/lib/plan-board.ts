@@ -30,9 +30,9 @@ export interface PlanDay {
   staff: PlanStaff[];
   bookings: PlanBooking[];
   blocks: PlanBlock[];
-  /** Service length (minutes) → start times customers can book online themselves,
-   *  before the "today" lead-time cut-off (see onlineOpen). */
-  online: Record<number, number[]>;
+  /** Service length (minutes) → start time → how many customers can book that start
+   *  online themselves, before the "today" lead-time cut-off (see onlineOpen). */
+  online: Record<number, Record<number, number>>;
 }
 
 export interface Lane {
@@ -48,6 +48,8 @@ export interface FreeStart { t: number; laneIds: string[]; count: number }
 export type PlanView = "grid" | "hours" | "week";
 export const PLAN_VIEWS: [PlanView, string][] = [["grid", "ตารางช่าง"], ["hours", "รายชั่วโมง"], ["week", "7 วัน"]];
 export const PLAN_DURATIONS = [45, 60, 90, 180];
+/** Customers arriving together, each needing their own stylist at the same time. */
+export const PLAN_PEOPLE = [1, 2, 3, 4, 5];
 export const PLAN_STEP = 15;
 /** Same lead time as getTakenSlots in capacity.ts. */
 export const ONLINE_LEAD_MINUTES = 30;
@@ -117,11 +119,11 @@ export function freeStarts(day: PlanDay, board: Board, duration: number, earlies
   return out;
 }
 
-/** Can a customer book this start online themselves right now? */
-export function onlineOpen(day: PlanDay, duration: number, t: number, today: string, nowMin: number): boolean {
+/** Can `people` customers book this start online themselves right now? */
+export function onlineOpen(day: PlanDay, duration: number, t: number, today: string, nowMin: number, people = 1): boolean {
   if (day.date < today) return false;
   if (day.date === today && t < nowMin + ONLINE_LEAD_MINUTES) return false;
-  return day.online[duration]?.includes(t) ?? false;
+  return (day.online[duration]?.[t] ?? 0) >= people;
 }
 
 /** Share of the remaining staffed time still free, 0–100; null = no shifts left to count. */
@@ -150,6 +152,16 @@ export function sideBySide<T extends Span>(items: T[]): { item: T; col: number; 
     end = Math.max(end, item.z);
   }
   flush();
+  return out;
+}
+
+/** The stretches a group can use: each start with its service time, touching ones joined. */
+export function startWindows(starts: number[], duration: number): Span[] {
+  const out: Span[] = [];
+  for (const t of starts) {
+    const last = out[out.length - 1];
+    if (last && t <= last.z) last.z = Math.max(last.z, t + duration); else out.push({ a: t, z: t + duration });
+  }
   return out;
 }
 

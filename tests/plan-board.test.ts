@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildBoard, earliestStart, freeShare, freeStarts, onlineOpen, rangesText, sideBySide, type PlanBooking, type PlanDay } from "../src/lib/plan-board";
+import { buildBoard, earliestStart, freeShare, freeStarts, onlineOpen, rangesText, sideBySide, startWindows, type PlanBooking, type PlanDay } from "../src/lib/plan-board";
 
 const h = (t: string) => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
 let n = 0;
@@ -75,10 +75,12 @@ test("today starts from the next quarter hour, past days are closed", () => {
 });
 
 test("online needs 30 minutes' notice today", () => {
-  const d = day({ online: { 45: [h("11:30"), h("12:00")] } });
+  const d = day({ online: { 45: { [h("11:30")]: 1, [h("12:00")]: 2 } } });
   assert.equal(onlineOpen(d, 45, h("11:30"), d.date, h("11:10")), false);
   assert.equal(onlineOpen(d, 45, h("12:00"), d.date, h("11:10")), true);
   assert.equal(onlineOpen(d, 45, h("12:15"), d.date, h("11:10")), false);
+  assert.equal(onlineOpen(d, 45, h("12:00"), d.date, h("11:10"), 2), true);
+  assert.equal(onlineOpen(d, 45, h("12:00"), d.date, h("11:10"), 3), false);
 });
 
 test("overlapping bookings of one stylist sit side by side", () => {
@@ -88,4 +90,9 @@ test("overlapping bookings of one stylist sit side by side", () => {
 
 test("range text joins consecutive quarter hours", () => {
   assert.equal(rangesText([h("11:00"), h("11:15"), h("11:30"), h("15:00")]), "11:00–11:30, 15:00");
+});
+
+test("a group's usable stretches join when starts overlap or touch", () => {
+  assert.deepEqual(startWindows([h("10:00"), h("10:15"), h("11:00"), h("13:00")], 45),
+    [{ a: h("10:00"), z: h("11:45") }, { a: h("13:00"), z: h("13:45") }]);
 });

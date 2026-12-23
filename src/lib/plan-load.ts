@@ -3,7 +3,7 @@ import { branchHoursOn, dowOfYmd } from "@/lib/branch-hours";
 import { addMinutes, evaluateCapacity, SALE_ONLY_SKUS, timeToMins, type DaySnapshot } from "@/lib/capacity";
 import { customerLabel } from "@/lib/customer-name";
 import { onlineStartTimes } from "@/lib/slots";
-import { PLAN_DURATIONS, type PlanDay } from "@/lib/plan-board";
+import { PLAN_DURATIONS, PLAN_PEOPLE, type PlanDay } from "@/lib/plan-board";
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -45,6 +45,17 @@ export async function loadPlanDays(branchId: string, dates: string[]): Promise<P
     }),
   ]);
 
+  /** How many customers could book this start online, one after another. */
+  const onlineSeats = (snapshot: DaySnapshot, startTime: string, duration: number) => {
+    const endTime = addMinutes(startTime, duration);
+    const taken = [...snapshot.bookings];
+    let n = 0;
+    while (n < PLAN_PEOPLE.length && evaluateCapacity({ ...snapshot, bookings: taken }, startTime, endTime, null, true).ok) {
+      taken.push({ id: `seat-${n++}`, startTime, endTime, staffId: null });
+    }
+    return n;
+  };
+
   return dates.map((date) => {
     const { open, close } = branchHoursOn({ id: branchId, ...branch }, date);
     const dow = dowOfYmd(date);
@@ -77,7 +88,7 @@ export async function loadPlanDays(branchId: string, dates: string[]): Promise<P
       })),
       blocks: dayBlocks.map((b) => ({ id: b.id, ...span(b), staffId: b.staffId, reason: b.reason })),
       online: Object.fromEntries(PLAN_DURATIONS.map((d) => [
-        d, starts.filter((s) => evaluateCapacity(snapshot, s, addMinutes(s, d), null, true).ok).map(timeToMins),
+        d, Object.fromEntries(starts.map((s) => [timeToMins(s), onlineSeats(snapshot, s, d)]).filter(([, n]) => n > 0)),
       ])),
     };
   });

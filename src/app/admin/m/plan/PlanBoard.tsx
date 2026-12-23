@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Copy, RefreshCw, X } from "lucide-react";
 import { branchShortName } from "@/lib/branch-display";
 import {
-  PLAN_DURATIONS, PLAN_VIEWS, buildBoard, earliestStart, freeShare, freeStarts, hhmm, hits, onlineOpen, rangesText, sideBySide,
+  PLAN_DURATIONS, PLAN_PEOPLE, PLAN_VIEWS, buildBoard, earliestStart, freeShare, freeStarts, hhmm, hits, onlineOpen, rangesText, sideBySide, startWindows,
   type Board, type FreeStart, type Lane, type PlanBooking, type PlanDay, type PlanView, type Span,
 } from "@/lib/plan-board";
 import ScheduleTabs from "../ScheduleTabs";
@@ -21,9 +21,9 @@ const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("th
 const lengthText = (m: number) => (m < 60 ? `${m} น.` : `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} น.` : ""}`);
 const DUR_LABEL: Record<number, string> = { 45: "45 น.", 60: "1 ชม.", 90: "1.5 ชม.", 180: "3 ชม." };
 
-/** Colour for "n stylists free". */
-const tone = (n: number) => n >= 3 ? { background: "#7FCB9C", color: "#0B4524" } : n === 2 ? { background: "#BDE8CC", color: GREEN }
-  : n === 1 ? { background: AMBER_BG, color: AMBER } : { background: RED_BG, color: RED };
+/** Colour for "n stylists free" when `people` customers come together: amber = just enough. */
+const tone = (n: number, people: number) => n >= people + 2 ? { background: "#7FCB9C", color: "#0B4524" } : n === people + 1 ? { background: "#BDE8CC", color: GREEN }
+  : n === people ? { background: AMBER_BG, color: AMBER } : { background: RED_BG, color: RED };
 
 function Segmented<T extends string | number>({ value, options, onPick, label }: {
   value: T; options: readonly (readonly [T, string])[]; onPick: (v: T) => void; label: string;
@@ -41,6 +41,9 @@ function Segmented<T extends string | number>({ value, options, onPick, label }:
   );
 }
 
+/** The times and stylists offered in the booking sheet; `within` = the green box it was opened from. */
+interface SheetState { t: number; laneIds: string[]; within: (Span & { laneId: string }) | null }
+
 interface Props {
   branches: { id: string; name: string }[];
   branchId: string;
@@ -50,7 +53,7 @@ interface Props {
   today: string;
   /** Bangkok minutes since midnight when the page was made. */
   serverNow: number;
-  initial: { date: string; view: PlanView; dur: number };
+  initial: { date: string; view: PlanView; dur: number; people: number };
 }
 
 export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom, today: serverToday, serverNow, initial }: Props) {
@@ -59,7 +62,8 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
   const [date, setDate] = useState(initial.date);
   const [view, setView] = useState<PlanView>(initial.view);
   const [dur, setDur] = useState(initial.dur);
-  const [sheet, setSheet] = useState<{ t: number; laneId: string | null; within: Span | null } | null>(null);
+  const [people, setPeople] = useState(initial.people);
+  const [sheet, setSheet] = useState<SheetState | null>(null);
   const [toast, setToast] = useState("");
   const [copyFallback, setCopyFallback] = useState("");
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -81,9 +85,9 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
 
   // Keep the choices in the address, so coming back from a booking restores them.
   useEffect(() => {
-    const q = new URLSearchParams({ branchId, from: days[0].date, date, view, dur: String(dur) });
+    const q = new URLSearchParams({ branchId, from: days[0].date, date, view, dur: String(dur), people: String(people) });
     window.history.replaceState(null, "", `/admin/m/plan?${q}`);
-  }, [branchId, days, date, view, dur]);
+  }, [branchId, days, date, view, dur, people]);
 
   useEffect(() => {
     if (!toast) return;
@@ -94,10 +98,13 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
   const boards = useMemo(() => days.map(buildBoard), [days]);
   const week = useMemo(() => days.map((day, i) => {
     const earliest = earliestStart(day.date, today, now);
-    return { day, board: boards[i], earliest, starts: freeStarts(day, boards[i], dur, earliest), share: freeShare(day, boards[i], earliest) };
-  }), [days, boards, dur, today, now]);
+    const all = freeStarts(day, boards[i], dur, earliest);
+    return { day, board: boards[i], earliest, all, starts: all.filter((s) => s.count >= people), share: freeShare(day, boards[i], earliest) };
+  }), [days, boards, dur, people, today, now]);
   const current = week.find((w) => w.day.date === date) ?? week[0];
-  const { day, board, starts, earliest } = current;
+  const { day, board, all, starts, earliest } = current;
+  const most = Math.max(0, ...all.map((s) => s.count)); // largest group this day can still take at once
+  const tooFew = people > 1 ? `ว่างไม่ถึง ${people} คน` : "เต็ม";
 
   const past = day.date < today, isToday = day.date === today;
   const passed = (h: number) => past || (isToday && (h + 1) * 60 <= now);
@@ -109,7 +116,7 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
   const over = isToday && !noRoster ? board.over.filter((b) => b.z > now) : board.over;
   const overAhead = noRoster || past ? [] : over;
 
-  const openAt = (t: number, laneId: string | null = null, within: Span | null = null) => setSheet({ t, laneId, within });
+  const openAt = (t: number, within: SheetState["within"] = null) => setSheet({ t, laneIds: within ? [within.laneId] : [], within });
   const jump = (h: number) => {
     const el = document.getElementById(`plan-h${h}`);
     if (!el) return;
@@ -117,10 +124,10 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
     window.scrollTo({ top, behavior: "smooth" });
   };
   const copyFree = async () => {
-    const open = starts.filter((s) => onlineOpen(day, dur, s.t, today, now)).map((s) => s.t);
-    if (!open.length) { setToast("ไม่มีเวลาที่ลูกค้าจองออนไลน์ได้"); return; }
+    const open = starts.filter((s) => onlineOpen(day, dur, s.t, today, now, people)).map((s) => s.t);
+    if (!open.length) { setToast(people > 1 ? `ไม่มีเวลาที่จองออนไลน์ได้พร้อมกัน ${people} คน` : "ไม่มีเวลาที่ลูกค้าจองออนไลน์ได้"); return; }
     const branch = branchShortName(branches.find((b) => b.id === branchId)?.name ?? "");
-    const text = `${longDay(day.date)} สาขา${branch} เริ่มทำได้เวลา ${rangesText(open)} ค่ะ`;
+    const text = `${longDay(day.date)} สาขา${branch}${people > 1 ? ` มาพร้อมกัน ${people} คน` : ""} เริ่มทำได้เวลา ${rangesText(open)} ค่ะ`;
     try { await navigator.clipboard.writeText(text); setToast("คัดลอกแล้ว วางในแชทได้เลย"); }
     catch { setCopyFallback(text); }
   };
@@ -137,7 +144,7 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
           <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${branches.length}, minmax(0, 1fr))` }}>
             {branches.map((b) => (
               <Link key={b.id} replace prefetch={false} aria-current={b.id === branchId ? "true" : undefined}
-                href={`/admin/m/plan?branchId=${b.id}&from=${days[0].date}&date=${date}&view=${view}&dur=${dur}`}
+                href={`/admin/m/plan?branchId=${b.id}&from=${days[0].date}&date=${date}&view=${view}&dur=${dur}&people=${people}`}
                 onClick={() => { try { localStorage.setItem("admin_m_branch", b.id); } catch { /* ignore */ } }}
                 className="rounded-xl px-1.5 py-2 text-sm font-medium text-center truncate"
                 style={b.id === branchId ? { background: PRIMARY, color: "white", border: `1px solid ${PRIMARY}` } : { background: "#FFF8F4", border: `1px solid ${BORDER}` }}>
@@ -149,7 +156,7 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
         <div className="flex items-stretch gap-1">
           {prevFrom && (
             <Link replace prefetch={false} aria-label="สัปดาห์ก่อน" className="flex items-center"
-              href={`/admin/m/plan?branchId=${branchId}&from=${prevFrom}&view=${view}&dur=${dur}`}><ChevronLeft size={18} /></Link>
+              href={`/admin/m/plan?branchId=${branchId}&from=${prevFrom}&view=${view}&dur=${dur}&people=${people}`}><ChevronLeft size={18} /></Link>
           )}
           {week.map(({ day: d, share }) => {
             const on = d.date === day.date;
@@ -168,7 +175,7 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
             );
           })}
           <Link replace prefetch={false} aria-label="สัปดาห์ถัดไป" className="flex items-center"
-            href={`/admin/m/plan?branchId=${branchId}&from=${nextFrom}&view=${view}&dur=${dur}`}><ChevronRight size={18} /></Link>
+            href={`/admin/m/plan?branchId=${branchId}&from=${nextFrom}&view=${view}&dur=${dur}&people=${people}`}><ChevronRight size={18} /></Link>
         </div>
         <p className="text-xs" style={{ color: MUTED }}>แถบเขียว = เวลาว่างของวันนั้น</p>
       </header>
@@ -185,31 +192,35 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
           </p>
         ) : past ? <p className="mt-2 text-sm" style={{ color: MUTED }}>วันนี้ผ่านไปแล้ว</p> : (
           <>
-            <p className="text-[13px] mt-2.5 mb-1.5" style={{ color: MUTED }}>ลูกค้าใช้เวลาเท่าไหร่</p>
+            <p className="text-[13px] mt-2.5 mb-1.5" style={{ color: MUTED }}>ลูกค้ามาพร้อมกันกี่คน</p>
+            <Segmented label="จำนวนลูกค้า" value={people} onPick={setPeople} options={PLAN_PEOPLE.map((n) => [n, `${n} คน`] as const)} />
+            <p className="text-[13px] mt-2.5 mb-1.5" style={{ color: MUTED }}>{people > 1 ? "แต่ละคนใช้เวลาเท่าไหร่" : "ลูกค้าใช้เวลาเท่าไหร่"}</p>
             <Segmented label="เวลาที่ใช้" value={dur} onPick={setDur} options={PLAN_DURATIONS.map((d) => [d, DUR_LABEL[d]] as const)} />
             {starts[0] ? (
               <div className="mt-2.5 rounded-xl flex items-center justify-between gap-2 pl-3 pr-2 py-2" style={{ background: GREEN_BG, color: GREEN }}>
-                <span className="text-sm">ว่างเร็วสุด <b className="text-lg">{hhmm(starts[0].t)}</b> · {starts[0].count} คน</span>
-                <button type="button" onClick={() => openAt(starts[0].t)} className="rounded-lg px-3.5 py-2.5 text-sm font-semibold text-white" style={{ background: GREEN }}>จองเวลานี้</button>
+                <span className="text-sm">ว่างเร็วสุด <b className="text-lg">{hhmm(starts[0].t)}</b> · ช่าง {starts[0].count} คน</span>
+                <button type="button" onClick={() => openAt(starts[0].t)} className="rounded-lg px-3.5 py-2.5 text-sm font-semibold text-white whitespace-nowrap" style={{ background: GREEN }}>จองเวลานี้</button>
               </div>
             ) : (
-              <p className="mt-2.5 rounded-xl px-3 py-2.5 text-sm" style={{ background: RED_BG, color: RED }}>ไม่มีช่วงว่างพอสำหรับ {DUR_LABEL[dur]}</p>
+              <p className="mt-2.5 rounded-xl px-3 py-2.5 text-sm" style={{ background: RED_BG, color: RED }}>
+                {people > 1 ? <>ไม่มีช่วงที่ช่างว่างพร้อมกัน {people} คน{most > 0 && ` · วันนี้รับพร้อมกันได้มากสุด ${most} คน`}</> : `ไม่มีช่วงว่างพอสำหรับ ${DUR_LABEL[dur]}`}
+              </p>
             )}
             <div className="flex gap-0.5 mt-2.5">
               {hours.map((h) => {
                 const n = maxIn(starts, h);
                 return (
-                  <button key={h} type="button" onClick={() => jump(h)} aria-label={`${h} นาฬิกา ${n ? `ว่าง ${n} คน` : "เต็ม"}`} className="flex-1 min-w-0 text-center text-[11px]" style={{ color: MUTED }}>
+                  <button key={h} type="button" onClick={() => jump(h)} aria-label={`${h} นาฬิกา ${n ? `ว่าง ${n} คน` : tooFew}`} className="flex-1 min-w-0 text-center text-[11px]" style={{ color: MUTED }}>
                     {h}
-                    <span className="flex items-center justify-center h-[34px] rounded-md mt-0.5 text-sm font-bold" style={tone(n)}>{n || <X size={13} strokeWidth={3} />}</span>
+                    <span className="flex items-center justify-center h-[34px] rounded-md mt-0.5 text-sm font-bold" style={tone(n, people)}>{n || <X size={13} strokeWidth={3} />}</span>
                   </button>
                 );
               })}
             </div>
             <div className="flex justify-between items-center gap-2 mt-1">
-              <span className="text-xs" style={{ color: MUTED }}>ตัวเลข = ช่างว่างกี่คน · <X size={11} strokeWidth={3} className="inline" style={{ color: RED }} /> = เต็ม</span>
+              <span className="text-xs" style={{ color: MUTED }}>ตัวเลข = ช่างว่างกี่คน · <X size={11} strokeWidth={3} className="inline" style={{ color: RED }} /> = {people > 1 ? `ไม่ถึง ${people} คน` : "เต็ม"}</span>
               {starts.length > 0 && (
-                <button type="button" onClick={copyFree} className="flex items-center gap-1 py-2 text-[13px] font-semibold" style={{ color: PRIMARY }}><Copy size={13} /> คัดลอกเวลาว่าง</button>
+                <button type="button" onClick={copyFree} className="flex items-center gap-1 py-2 text-[13px] font-semibold whitespace-nowrap" style={{ color: PRIMARY }}><Copy size={13} /> คัดลอกเวลาว่าง</button>
               )}
             </div>
           </>
@@ -240,7 +251,7 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
         )}
       </div>
 
-      {view === "grid" && <Grid {...{ day, board, over, starts, dur, earliest, noRoster }} now={isToday ? now : null} onFree={openAt} />}
+      {view === "grid" && <Grid {...{ day, board, over, starts, dur, people, earliest, noRoster }} now={isToday ? now : null} onFree={openAt} />}
 
       {view === "hours" && (
         <div className="px-3">
@@ -252,11 +263,11 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
               <section key={h} id={`plan-h${h}`} className="py-2" style={{ borderTop: `1px solid ${BORDER}` }}>
                 <div className="flex items-center gap-2 pb-1.5">
                   <b className="text-[15px] w-11">{hhmm(h * 60)}</b>
-                  {!past && !noRoster && <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={tone(n)}>{n ? `ว่าง ${n} คน` : "เต็ม"}</span>}
+                  {!past && !noRoster && <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={tone(n, people)}>{n ? `ว่าง ${n} คน` : tooFew}</span>}
                 </div>
                 {here.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pl-[52px] pb-2">
-                    {here.map((s) => <TimeChip key={s.t} t={s.t} online={onlineOpen(day, dur, s.t, today, now)} onPick={() => openAt(s.t)} />)}
+                    {here.map((s) => <TimeChip key={s.t} t={s.t} online={onlineOpen(day, dur, s.t, today, now, people)} onPick={() => openAt(s.t)} />)}
                   </div>
                 )}
                 {queue.map((b) => (
@@ -274,11 +285,11 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
       )}
 
       {view === "week" && (
-        <WeekMap week={week} dur={dur} today={today} now={now} onPick={(d, t) => { setDate(d); openAt(t); }} />
+        <WeekMap week={week} dur={dur} people={people} today={today} now={now} onPick={(d, t) => { setDate(d); openAt(t); }} />
       )}
 
       {sheet && (
-        <BookSheet {...{ sheet, day, starts, dur, board, today, now, branchId }} setDur={setDur} onChange={setSheet} onClose={() => setSheet(null)} />
+        <BookSheet {...{ sheet, day, starts, dur, people, board, today, now, branchId }} setDur={setDur} onChange={setSheet} onClose={() => setSheet(null)} />
       )}
       {copyFallback && (
         <Sheet title="ข้อความเวลาว่าง" onClose={() => setCopyFallback("")}><p className="mt-3 text-sm select-all">{copyFallback}</p></Sheet>
@@ -300,9 +311,9 @@ function TimeChip({ t, online, selected, onPick }: { t: number; online: boolean;
 
 const PX = 1.05; // px per minute
 
-function Grid({ day, board, over, starts, dur, earliest, noRoster, now, onFree }: {
-  day: PlanDay; board: Board; over: PlanBooking[]; starts: FreeStart[]; dur: number; earliest: number; noRoster: boolean; now: number | null;
-  onFree: (t: number, laneId: string, within: Span) => void;
+function Grid({ day, board, over, starts, dur, people, earliest, noRoster, now, onFree }: {
+  day: PlanDay; board: Board; over: PlanBooking[]; starts: FreeStart[]; dur: number; people: number; earliest: number; noRoster: boolean; now: number | null;
+  onFree: (t: number, within: SheetState["within"]) => void;
 }) {
   // Bookings may sit outside opening hours; today starts from the hour before now.
   const all = [...day.bookings, ...board.lanes.flatMap((l) => l.shifts)];
@@ -353,7 +364,7 @@ function Grid({ day, board, over, starts, dur, earliest, noRoster, now, onFree }
 
   return (
     <>
-      <p className="px-3 pb-2 text-xs" style={{ color: MUTED }}>สีเขียว = จองได้ แตะเพื่อจอง · กรอบเส้นประ = ยังไม่ระบุช่าง ระบบวางให้ชั่วคราว</p>
+      <p className="px-3 pb-2 text-xs" style={{ color: MUTED }}>สีเขียว = {people > 1 ? `ช่างว่างพร้อมกันครบ ${people} คน` : "จองได้"} แตะเพื่อจอง · กรอบเส้นประ = ยังไม่ระบุช่าง ระบบวางให้ชั่วคราว</p>
       <div className="relative flex pr-2">
         <div className="relative w-11 shrink-0" style={{ height }}>
           {hourMarks.map((t) => <span key={t} id={`plan-h${t / 60}`} className="absolute right-1.5 text-[11px]" style={{ top: (t - top) * PX, transform: t === top ? undefined : "translateY(-50%)", color: MUTED }}>{hhmm(t)}</span>)}
@@ -363,16 +374,23 @@ function Grid({ day, board, over, starts, dur, earliest, noRoster, now, onFree }
             {l.shifts.filter(visible).map((s, i) => <div key={i} className="absolute inset-x-0 bg-white" style={{ top: (Math.max(s.a, top) - top) * PX, height: (s.z - Math.max(s.a, top)) * PX }} />)}
             {lines}
             {gaps(l).map((g) => {
-              const first = starts.find((s) => s.t >= g.a && s.t + dur <= g.z && s.laneIds.includes(l.id));
-              return first ? (
-                <button key={g.a} type="button" onClick={() => onFree(first.t, l.id, g)} aria-label={`${l.name} ว่าง ${hhmm(g.a)} ถึง ${hhmm(g.z)}`}
-                  className="absolute inset-x-0.5 rounded-md flex flex-col items-center justify-center text-xs font-bold leading-tight"
-                  style={{ ...box(g), background: GREEN_BG, border: `1px solid ${GREEN_LINE}`, color: GREEN }}>
-                  ว่าง<small className="text-[11px] font-medium">{lengthText(g.z - g.a)}</small>
-                </button>
+              const ok = starts.filter((s) => s.t >= g.a && s.t + dur <= g.z && s.laneIds.includes(l.id)).map((s) => s.t);
+              // One customer can use the whole gap; a group only the stretches where enough stylists are free together.
+              const green = people === 1 ? (ok.length ? [g] : []) : startWindows(ok, dur);
+              return green.length ? (
+                <div key={g.a}>
+                  <div className="absolute inset-x-0.5 rounded-md" style={{ ...box(g), background: "#F7F2EE" }} />
+                  {green.map((w) => (
+                    <button key={w.a} type="button" onClick={() => onFree(ok.find((t) => t >= w.a)!, { ...w, laneId: l.id })} aria-label={`${l.name} ว่าง ${hhmm(w.a)} ถึง ${hhmm(w.z)}`}
+                      className="absolute inset-x-0.5 rounded-md flex flex-col items-center justify-center text-xs font-bold leading-tight"
+                      style={{ ...box(w), background: GREEN_BG, border: `1px solid ${GREEN_LINE}`, color: GREEN }}>
+                      ว่าง<small className="text-[11px] font-medium">{lengthText(w.z - w.a)}</small>
+                    </button>
+                  ))}
+                </div>
               ) : (
                 <div key={g.a} className="absolute inset-x-0.5 rounded-md flex items-center justify-center text-center text-[11px] leading-tight" style={{ ...box(g), background: "#F7F2EE", color: MUTED }}>
-                  {g.z - g.a >= dur + 15 && board.over.some((b) => hits(g.a, g.z, b)) ? "กันไว้ให้คิวเกิน" : g.z - g.a >= 30 ? `ว่าง ${lengthText(g.z - g.a)}` : ""}
+                  {people === 1 && g.z - g.a >= dur + 15 && board.over.some((b) => hits(g.a, g.z, b)) ? "กันไว้ให้คิวเกิน" : g.z - g.a >= 30 ? `ว่าง ${lengthText(g.z - g.a)}` : ""}
                 </div>
               );
             })}
@@ -399,13 +417,13 @@ function Grid({ day, board, over, starts, dur, earliest, noRoster, now, onFree }
   );
 }
 
-function WeekMap({ week, dur, today, now, onPick }: {
-  week: { day: PlanDay; starts: FreeStart[] }[]; dur: number; today: string; now: number; onPick: (date: string, t: number) => void;
+function WeekMap({ week, dur, people, today, now, onPick }: {
+  week: { day: PlanDay; starts: FreeStart[] }[]; dur: number; people: number; today: string; now: number; onPick: (date: string, t: number) => void;
 }) {
   const lo = Math.floor(Math.min(...week.map((w) => w.day.open)) / 60), hi = Math.ceil(Math.max(...week.map((w) => w.day.close)) / 60);
   return (
     <div className="px-2">
-      <p className="px-1 pb-1 text-xs" style={{ color: MUTED }}>เลข = ช่างว่างกี่คน สำหรับลูกค้าที่ใช้เวลา {DUR_LABEL[dur]} · แตะเพื่อจอง</p>
+      <p className="px-1 pb-1 text-xs" style={{ color: MUTED }}>เลข = ช่างว่างกี่คน สำหรับลูกค้า{people > 1 ? ` ${people} คนพร้อมกัน คนละ ` : "ที่ใช้เวลา "}{DUR_LABEL[dur]} · แตะเพื่อจอง</p>
       <table className="w-full table-fixed text-center" style={{ borderSpacing: 3, borderCollapse: "separate" }}>
         <thead><tr><th className="w-10" />{week.map(({ day }) => (
           <th key={day.date} className="text-xs font-medium" style={{ color: MUTED }}>{day.date === today ? "วันนี้" : DOW[dowOf(day.date)]}<b className="block text-sm" style={{ color: TEXT }}>{dayNo(day.date)}</b></th>
@@ -421,8 +439,8 @@ function WeekMap({ week, dur, today, now, onPick }: {
               return (
                 <td key={day.date} className="p-0">
                   {blank ? <span className={cls} style={{ background: "#F1ECE8", color: "#A79488" }}>{!day.staff.length && day.date >= today && h * 60 >= day.open && h * 60 < day.close ? "?" : ""}</span>
-                    : n ? <button type="button" className={cls} style={tone(n)} onClick={() => onPick(day.date, here[0].t)} aria-label={`วันที่ ${dayNo(day.date)} เวลา ${h} นาฬิกา ว่าง ${n} คน`}>{n}</button>
-                    : <span className={cls} style={tone(0)} aria-label="เต็ม"><X size={13} strokeWidth={3} /></span>}
+                    : n ? <button type="button" className={cls} style={tone(n, people)} onClick={() => onPick(day.date, here[0].t)} aria-label={`วันที่ ${dayNo(day.date)} เวลา ${h} นาฬิกา ว่าง ${n} คน`}>{n}</button>
+                    : <span className={cls} style={tone(0, people)} aria-label={people > 1 ? `ว่างไม่ถึง ${people} คน` : "เต็ม"}><X size={13} strokeWidth={3} /></span>}
                 </td>
               );
             })}
@@ -454,40 +472,42 @@ function Sheet({ title, sub, onClose, children }: { title: string; sub?: string;
   );
 }
 
-function BookSheet({ sheet, day, board, starts, dur, setDur, today, now, branchId, onChange, onClose }: {
-  sheet: { t: number; laneId: string | null; within: Span | null }; day: PlanDay; board: Board; starts: FreeStart[]; dur: number; setDur: (d: number) => void;
-  today: string; now: number; branchId: string; onChange: (s: { t: number; laneId: string | null; within: Span | null }) => void; onClose: () => void;
+function BookSheet({ sheet, day, board, starts, dur, people, setDur, today, now, branchId, onChange, onClose }: {
+  sheet: SheetState; day: PlanDay; board: Board; starts: FreeStart[]; dur: number; people: number; setDur: (d: number) => void;
+  today: string; now: number; branchId: string; onChange: (s: SheetState) => void; onClose: () => void;
 }) {
   // Opened from a green box: offer the times inside that box first.
   const { within } = sheet;
-  const inside = within ? starts.filter((s) => s.t >= within.a && s.t + dur <= within.z && sheet.laneId != null && s.laneIds.includes(sheet.laneId)) : [];
+  const inside = within ? starts.filter((s) => s.t >= within.a && s.t + dur <= within.z && s.laneIds.includes(within.laneId)) : [];
   const list = inside.length ? inside : starts;
   const cur = list.find((s) => s.t >= sheet.t) ?? list[list.length - 1];
-  const laneId = cur && sheet.laneId && cur.laneIds.includes(sheet.laneId) ? sheet.laneId : null;
+  const laneIds = sheet.laneIds.filter((id) => cur?.laneIds.includes(id)).slice(-people);
+  // One stylist per customer: a further pick replaces the oldest one.
+  const toggle = (id: string) => laneIds.includes(id) ? (people > 1 ? laneIds.filter((x) => x !== id) : laneIds) : [...laneIds, id].slice(-people);
   const i = cur ? list.indexOf(cur) : 0, from = Math.max(0, Math.min(i - 3, list.length - 8));
   const label = "text-sm font-semibold mt-3.5 mb-1.5";
   const opt = (on: boolean) => on ? { background: PRIMARY, color: "white", border: `1px solid ${PRIMARY}` } : { background: "white", border: `1px solid ${BORDER}` };
   return (
-    <Sheet title={cur ? `${hhmm(cur.t)}–${hhmm(cur.t + dur)}` : "ไม่มีช่วงว่างพอ"} sub={longDay(day.date)} onClose={onClose}>
-      <p className={label}>ใช้เวลา</p>
+    <Sheet title={cur ? `${hhmm(cur.t)}–${hhmm(cur.t + dur)}` : "ไม่มีช่วงว่างพอ"} sub={longDay(day.date) + (people > 1 ? ` · มาพร้อมกัน ${people} คน` : "")} onClose={onClose}>
+      <p className={label}>ใช้เวลา{people > 1 && "คนละ"}</p>
       <Segmented label="ใช้เวลา" value={dur} onPick={setDur} options={PLAN_DURATIONS.map((d) => [d, DUR_LABEL[d]] as const)} />
       {cur && (
         <>
           <p className={label}>เวลาเริ่ม</p>
           <div className="flex flex-wrap gap-1.5">
-            {list.slice(from, from + 8).map((s) => <TimeChip key={s.t} t={s.t} selected={s === cur} online={onlineOpen(day, dur, s.t, today, now)} onPick={() => onChange({ ...sheet, t: s.t, laneId })} />)}
+            {list.slice(from, from + 8).map((s) => <TimeChip key={s.t} t={s.t} selected={s === cur} online={onlineOpen(day, dur, s.t, today, now, people)} onPick={() => onChange({ ...sheet, t: s.t, laneIds })} />)}
           </div>
-          <p className={label}>ช่างที่ว่าง</p>
+          <p className={label}>ช่างที่ว่าง{people > 1 && <span className="font-normal" style={{ color: MUTED }}> · เลือกได้ {people} คน หรือไม่ระบุก็ได้</span>}</p>
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" aria-pressed={!laneId} onClick={() => onChange({ t: cur.t, laneId: null, within: null })} className="rounded-xl px-3 py-2.5 text-sm font-medium" style={opt(!laneId)}>ไม่ระบุ</button>
+            <button type="button" aria-pressed={!laneIds.length} onClick={() => onChange({ t: cur.t, laneIds: [], within: null })} className="rounded-xl px-3 py-2.5 text-sm font-medium" style={opt(!laneIds.length)}>ไม่ระบุ</button>
             {cur.laneIds.map((id) => (
-              <button key={id} type="button" aria-pressed={laneId === id} onClick={() => onChange({ t: cur.t, laneId: id, within: null })} className="rounded-xl px-3 py-2.5 text-sm font-medium" style={opt(laneId === id)}>{board.lanes.find((l) => l.id === id)?.name}</button>
+              <button key={id} type="button" aria-pressed={laneIds.includes(id)} onClick={() => onChange({ t: cur.t, laneIds: toggle(id), within: null })} className="rounded-xl px-3 py-2.5 text-sm font-medium" style={opt(laneIds.includes(id))}>{board.lanes.find((l) => l.id === id)?.name}</button>
             ))}
           </div>
-          {!onlineOpen(day, dur, cur.t, today, now) && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: AMBER_BG, color: AMBER }}>เวลานี้ลูกค้าจองออนไลน์เองไม่ได้ แต่ร้านลงคิวให้ได้</p>}
-          <Link href={`/admin/m/new?${new URLSearchParams({ branchId, date: day.date, time: hhmm(cur.t), ...(laneId ? { staffId: laneId } : {}) })}`} prefetch={false}
+          {!onlineOpen(day, dur, cur.t, today, now, people) && <p className="mt-3 rounded-xl px-3 py-2 text-[13px]" style={{ background: AMBER_BG, color: AMBER }}>เวลานี้ลูกค้าจองออนไลน์เอง{people > 1 && `ครบ ${people} คน`}ไม่ได้ แต่ร้านลงคิวให้ได้</p>}
+          <Link href={`/admin/m/new?${new URLSearchParams({ branchId, date: day.date, time: hhmm(cur.t), ...(laneIds.length ? { staffId: laneIds.join(",") } : {}), ...(people > 1 ? { people: String(people) } : {}) })}`} prefetch={false}
             className="block text-center mt-4 rounded-xl py-3.5 text-base font-bold text-white" style={{ background: PRIMARY }}>
-            ลงคิว {hhmm(cur.t)}
+            ลงคิว {hhmm(cur.t)}{people > 1 && ` · เริ่มจากคนที่ 1`}
           </Link>
         </>
       )}

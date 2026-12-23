@@ -3,7 +3,7 @@ import { getCurrentAdmin } from "@/lib/admin-auth";
 import { getCachedBranches } from "@/lib/branches-cache";
 import { timeToMins } from "@/lib/capacity";
 import { bangkokNowHm, bangkokTodayYmd } from "@/lib/desk";
-import { PLAN_DURATIONS, PLAN_VIEWS, type PlanView } from "@/lib/plan-board";
+import { PLAN_DURATIONS, PLAN_PEOPLE, PLAN_VIEWS, type PlanView } from "@/lib/plan-board";
 import { loadPlanDays } from "@/lib/plan-load";
 import { defaultBranchId } from "@/lib/utils";
 import PlanBoard from "./PlanBoard";
@@ -15,7 +15,7 @@ const addDays = (day: string, n: number) =>
   new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export default async function PlanPage({ searchParams }: {
-  searchParams: Promise<{ branchId?: string; date?: string; from?: string; view?: string; dur?: string }>;
+  searchParams: Promise<{ branchId?: string; date?: string; from?: string; view?: string; dur?: string; people?: string }>;
 }) {
   if (!(await getCurrentAdmin())) redirect("/admin/login?next=/admin/m/plan");
   const sp = await searchParams;
@@ -28,7 +28,7 @@ export default async function PlanPage({ searchParams }: {
   let from = validDay(sp.from) ?? today;
   if (wanted < from || wanted > addDays(from, 6)) from = wanted;
   const dates = Array.from({ length: 7 }, (_, i) => addDays(from, i));
-  const dur = Number(sp.dur);
+  const dur = Number(sp.dur), people = Number(sp.people);
 
   return (
     <PlanBoard
@@ -44,6 +44,7 @@ export default async function PlanPage({ searchParams }: {
         date: wanted,
         view: PLAN_VIEWS.some(([k]) => k === sp.view) ? (sp.view as PlanView) : "grid",
         dur: PLAN_DURATIONS.includes(dur) ? dur : PLAN_DURATIONS[0],
+        people: PLAN_PEOPLE.includes(people) ? people : 1,
       }}
     />
   );

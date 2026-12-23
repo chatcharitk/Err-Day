@@ -55,6 +55,8 @@ interface Props {
   /** Time and stylist picked on the planning board; "" = not chosen yet. */
   defaultTime:    string;
   defaultStaffId: string;
+  /** Which customer of a group arriving together this is; of = 1 for a normal booking. */
+  group:          { n: number; of: number };
   branchServices: Service[];
   branchStaff:    Staff[];
   addons:         Addon[];
@@ -82,7 +84,7 @@ function generateTimeSlots(openTime: string, closeTime: string): string[] {
   return slots;
 }
 
-export default function NewBookingForm({ branches, activeBranchId, defaultDate, defaultTime, defaultStaffId, branchServices, branchStaff, addons }: Props) {
+export default function NewBookingForm({ branches, activeBranchId, defaultDate, defaultTime, defaultStaffId, group, branchServices, branchStaff, addons }: Props) {
   const router = useRouter();
   const [branchId,      setBranchId]      = useState(activeBranchId);
   const [date,          setDate]          = useState(defaultDate);
@@ -294,7 +296,14 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
         setErr(data.error ?? "บันทึกไม่สำเร็จ");
         return;
       }
-      router.replace(`/admin/m/${data.id ?? data.booking?.id ?? ""}`);
+      if (group.n < group.of) {
+        // Same form again for the next customer, keeping a time changed here.
+        const q = new URLSearchParams(window.location.search);
+        q.set("date", date); q.set("time", time); q.set("n", String(group.n + 1));
+        router.replace(`/admin/m/new?${q}`);
+        return;
+      }
+      router.replace(group.of > 1 ? `/admin/m?${new URLSearchParams({ branchId, date })}` : `/admin/m/${data.id ?? data.booking?.id ?? ""}`);
     } catch {
       setErr("เกิดข้อผิดพลาด");
     } finally { setSubmitting(false); }
@@ -310,7 +319,7 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
           </button>
           <div className="flex-1">
             <p className="text-xs" style={{ color: MUTED }}>การจอง</p>
-            <p className="text-sm font-medium" style={{ color: TEXT }}>เพิ่มการจองใหม่</p>
+            <p className="text-sm font-medium" style={{ color: TEXT }}>{group.of > 1 ? `ลูกค้ามาพร้อมกัน · คนที่ ${group.n} จาก ${group.of}` : "เพิ่มการจองใหม่"}</p>
           </div>
         </div>
       </header>
