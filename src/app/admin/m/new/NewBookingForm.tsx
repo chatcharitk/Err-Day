@@ -52,6 +52,9 @@ interface Props {
   branches:       Branch[];
   activeBranchId: string;
   defaultDate:    string;
+  /** Time and stylist picked on the planning board; "" = not chosen yet. */
+  defaultTime:    string;
+  defaultStaffId: string;
   branchServices: Service[];
   branchStaff:    Staff[];
   addons:         Addon[];
@@ -79,7 +82,7 @@ function generateTimeSlots(openTime: string, closeTime: string): string[] {
   return slots;
 }
 
-export default function NewBookingForm({ branches, activeBranchId, defaultDate, branchServices, branchStaff, addons }: Props) {
+export default function NewBookingForm({ branches, activeBranchId, defaultDate, defaultTime, defaultStaffId, branchServices, branchStaff, addons }: Props) {
   const router = useRouter();
   const [branchId,      setBranchId]      = useState(activeBranchId);
   const [date,          setDate]          = useState(defaultDate);
@@ -90,9 +93,14 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
   const [serviceId,     setServiceId]     = useState<string>(
     () => branchServices.find((s) => s.nameTh.startsWith("สระ"))?.id ?? "",
   );
-  const [staffId,       setStaffId]       = useState<string>("");
+  const [staffId,       setStaffId]       = useState<string>(defaultStaffId);
   const [extraStaffIds, setExtraStaffIds] = useState<string[]>([]);
-  const [time,      setTime]      = useState<string>("");
+  const [time,      setTime]      = useState<string>(() => {
+    const b = branches.find((x) => x.id === activeBranchId);
+    if (!b) return "";
+    const { open, close } = branchHoursOn(b, defaultDate);
+    return generateTimeSlots(open, close).includes(defaultTime) ? defaultTime : "";
+  });
 
   // Customer
   const [isWalkin,    setIsWalkin]    = useState(false);

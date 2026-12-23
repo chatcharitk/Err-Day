@@ -13,9 +13,9 @@ function toLocalDateStr(d: Date): string {
 export default async function NewBookingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ branchId?: string; date?: string }>;
+  searchParams: Promise<{ branchId?: string; date?: string; time?: string; staffId?: string }>;
 }) {
-  const { branchId, date } = await searchParams;
+  const { branchId, date, time, staffId } = await searchParams;
 
   const branches = await prisma.branch.findMany({
     where:   { isActive: true },
@@ -62,6 +62,8 @@ export default async function NewBookingPage({
         memberPrice:           bs.service.memberPrice ?? null,
         memberDiscountPercent: bs.service.memberDiscountPercent ?? 0,
       }))}
+      defaultTime={time ?? ""}
+      defaultStaffId={branchStaff.find((s) => s.id === staffId)?.id ?? ""}
       branchStaff={branchStaff}
       addons={addons}
     />

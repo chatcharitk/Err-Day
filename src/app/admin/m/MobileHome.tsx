@@ -9,6 +9,7 @@ import {
   type LucideIcon, Package } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import NotificationBell from "@/components/NotificationBell";
+import ScheduleTabs from "./ScheduleTabs";
 import StaffRoster, { type RosterStaff } from "./StaffRoster";
 import { branchShortName } from "@/lib/branch-display";
 import CouponBadge, { type BookingCoupon } from "@/components/CouponBadge";
@@ -403,8 +404,10 @@ export default function MobileHome({ branches, activeBranchId, selectedDate, boo
         </div>
       </header>
 
+      <div className="px-4 pt-3"><ScheduleTabs active="queue" branchId={activeBranchId} date={selectedDate} /></div>
+
       {/* ── Date headline ── */}
-      <section className="px-5 pt-5 pb-2">
+      <section className="px-5 pt-3 pb-2">
         <div className="flex items-start justify-between gap-3">
           <h1 className="text-lg font-medium" style={{ color: TEXT }}>{headline}</h1>
           {(paidRevenue > 0 || unpaidRevenue > 0 || pendingRevenue > 0) && (
