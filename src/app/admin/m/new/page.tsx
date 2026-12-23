@@ -1,6 +1,7 @@
 import { servicesOfferedWhere, serviceOfferedOn } from "@/lib/addon-availability";
 import { addonsOfferedWhere } from "@/lib/addon-availability";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { defaultBranchId } from "@/lib/utils";
 import NewBookingForm from "./NewBookingForm";
 
@@ -19,7 +20,7 @@ export default async function NewBookingPage({
 
   const branches = await prisma.branch.findMany({
     where:   { isActive: true },
-    orderBy: { name: "asc" },
+    orderBy: BRANCH_ORDER,
     select:  { id: true, name: true, openTime: true, closeTime: true },
   });
 

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -34,7 +35,7 @@ export function shortBranchName(name: string): string {
 
 /** Home first, then every branch (incl. ones not yet open for booking — they can still hold stock). */
 export async function stockLocations(): Promise<Location[]> {
-  const branches = await prisma.branch.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true } });
+  const branches = await prisma.branch.findMany({ orderBy: BRANCH_ORDER, select: { id: true, name: true } });
   return [
     { id: HOME, name: "บ้าน (คลังกลาง)", short: "บ้าน" },
     ...branches.map(b => ({ id: b.id, name: b.name, short: shortBranchName(b.name) })),

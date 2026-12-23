@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentStaffPerson } from "@/lib/staff-auth";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { shortBranchName } from "@/lib/stock";
 import WalkinFinder from "./WalkinFinder";
 
@@ -15,7 +16,7 @@ export default async function StaffWalkinPage() {
   const branches = (await prisma.branch.findMany({
     where:   { isActive: true, id: { in: me.person.branchIds } },
     select:  { id: true, name: true },
-    orderBy: { createdAt: "asc" },
+    orderBy: BRANCH_ORDER,
   })).map(b => ({ id: b.id, name: shortBranchName(b.name) }));
   const defaultBranchId = branches.some(b => b.id === me.branchId) ? me.branchId : branches[0]?.id ?? "";
 

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { TIP_INCOME_FROM, tipIncomeSatang } from "@/lib/tip-income";
 import { dashPeriod, BI_HOUR_FROM, BI_HOUR_TO } from "@/lib/dashboard-month";
 import MobileDashboard, { MobileDashData } from "./MobileDashboard";
@@ -63,7 +64,7 @@ export default async function MobileDashboardPage({
     newMembersThisMonth,
   ] = await Promise.all([
     prisma.branch.findMany({
-      where: { isActive: true }, orderBy: { name: "asc" },
+      where: { isActive: true }, orderBy: BRANCH_ORDER,
       select: { id: true, name: true },
     }),
 

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { defaultBranchId } from "@/lib/utils";
 import { getCachedBranches } from "@/lib/branches-cache";
 import MobileCapacity from "./MobileCapacity";
@@ -21,7 +22,7 @@ export default async function MobileCapacityPage({
 
   const branches = await prisma.branch.findMany({
     where: { isActive: true },
-    orderBy: { name: "asc" },
+    orderBy: BRANCH_ORDER,
     select: { id: true, name: true, onlineCap: true, bookingEnabled: true },
   });
 

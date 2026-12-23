@@ -5,6 +5,7 @@
  * month's earnings from buildPayslipDraft (the same figures as the pay slip).
  */
 import { prisma } from "./prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { attendanceLog, type AttendanceLogRow } from "./attendance-log";
 import { bangkokMonthRange, bangkokTodayStr, holidayPaySatang, otRatePerHourSatang } from "./payroll";
 import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayslipLine, type SalaryPayment } from "./payslip";
@@ -55,7 +56,7 @@ export async function staffOverview(canSeePay: boolean): Promise<{ branches: Bra
   const today = bangkokTodayStr();
   const monthStart = today.slice(0, 7) + "-01";
   const [branchRows, staff, futureShifts] = await Promise.all([
-    prisma.branch.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.branch.findMany({ where: { isActive: true }, orderBy: BRANCH_ORDER, select: { id: true, name: true } }),
     prisma.staff.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
@@ -214,9 +215,10 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
     mainRowOf(ids),
     prisma.staff.findMany({
       where: { id: { in: ids } },
+      orderBy: { branch: BRANCH_ORDER },
       select: { id: true, branchId: true, isActive: true, lastLoginAt: true, branch: { select: { name: true } } },
     }),
-    prisma.branch.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.branch.findMany({ where: { isActive: true }, orderBy: BRANCH_ORDER, select: { id: true, name: true } }),
     canSeePay
       ? prisma.vendor.findMany({ where: { staffId: { in: ids }, legalName: { not: null } }, select: { legalName: true }, take: 1 })
       : Promise.resolve([]),

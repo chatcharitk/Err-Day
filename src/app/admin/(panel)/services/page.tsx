@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import ServicesManager from "./ServicesManager";
 
 export const revalidate = 30;
@@ -15,13 +16,13 @@ export default async function ServicesPage() {
       include: {
         branches: {
           include: { branch: true },
-          orderBy: { branch: { name: "asc" } },
+          orderBy: { branch: BRANCH_ORDER },
         },
       },
     }),
     prisma.branch.findMany({
       where: { isActive: true },
-      orderBy: { name: "asc" },
+      orderBy: BRANCH_ORDER,
     }),
     // Pull the categories actually in use today so the dropdown matches reality
     // instead of showing the generic salon list.

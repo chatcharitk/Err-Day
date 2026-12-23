@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { getCachedBranches } from "@/lib/branches-cache";
 import { computeBranchDailyPayout, bangkokTodayStr } from "@/lib/payroll";
@@ -29,7 +30,7 @@ export default async function PayrollPage({
     Promise.all(branches.map(async b => ({ branchId: b.id, name: b.name, rows: await computeBranchDailyPayout(b.id, activeDate) }))),
     prisma.staff.findMany({
       where: { isActive: true },
-      orderBy: [{ branchId: "asc" }, { name: "asc" }],
+      orderBy: [{ branch: BRANCH_ORDER }, { name: "asc" }],
       select: { id: true, name: true, branchId: true, payType: true, baseSatang: true, payCadence: true, otRateSatang: true, normalWorkMinutes: true },
     }),
     prisma.service.findMany({

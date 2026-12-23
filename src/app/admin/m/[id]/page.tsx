@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCachedBranchServices, getCachedBranchStaff, getCachedAddons } from "@/lib/branches-cache";
 import { bangkokYmdOf, hasMemberPricingOnDate, serviceMemberRate } from "@/lib/member-pricing";
 import { resolveServicePrice } from "@/lib/promotions";
@@ -77,7 +78,7 @@ export default async function MobileBookingDetailPage({
     getCachedBranchServices(booking.branchId),
     getCachedBranchStaff(booking.branchId),
     getCachedAddons(),
-    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: BRANCH_ORDER }),
     booking.status === "CANCELLED" ? Promise.resolve(new Map()) : loadHeldMemberships([booking.customerId]),
   ]);
 

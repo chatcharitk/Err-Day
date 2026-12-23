@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { revalidateReferenceData } from "@/lib/revalidate";
 
 // GET — return all active services with memberDiscountPercent + branch prices
@@ -20,7 +21,7 @@ export async function GET() {
       branches: {
         where:   { isActive: true },
         select:  { branchId: true, price: true, branch: { select: { name: true } } },
-        orderBy: { branch: { name: "asc" } },
+        orderBy: { branch: BRANCH_ORDER },
       },
     },
   });

@@ -1,5 +1,6 @@
 import { expenseBranchOptions } from "@/lib/branch-label";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import type { Prisma } from "@/generated/prisma/client";
 import ExpensesList from "./ExpensesList";
 
@@ -86,7 +87,7 @@ export default async function ExpensesPage({
       // Includes not-yet-open branches (isActive=false) so set-up costs can be
       // booked against them before launch; they're labelled below.
       where:   {},
-      orderBy: { name: "asc" },
+      orderBy: BRANCH_ORDER,
       select:  { id: true, name: true, isActive: true },
     }),
     prisma.expense.aggregate({

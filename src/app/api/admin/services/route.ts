@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { revalidateReferenceData } from "@/lib/revalidate";
 
 // GET /api/admin/services — all services (incl. inactive) with branch pricing
@@ -13,7 +14,7 @@ export async function GET() {
     include: {
       branches: {
         include: { branch: true },
-        orderBy: { branch: { name: "asc" } },
+        orderBy: { branch: BRANCH_ORDER },
       },
     },
   });

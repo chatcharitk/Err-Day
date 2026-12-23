@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { addonOfferedOn } from "@/lib/addon-availability";
 import { bangkokTodayKey } from "@/lib/member-pricing";
 
@@ -13,11 +14,11 @@ export const getCachedBranches = unstable_cache(
   async () => {
     return prisma.branch.findMany({
       where:   { isActive: true },
-      orderBy: { name: "asc" },
+      orderBy: BRANCH_ORDER,
       select:  { id: true, name: true },
     });
   },
-  ["active-branches-slim"],
+  ["active-branches-slim-v2"],
   { revalidate: 3600, tags: ["branches"] },
 );
 

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import BookCallback from "./BookCallback";
 
 // The branch list is reference data — cache the render (ISR) so the entry page
@@ -12,11 +13,9 @@ export const revalidate = 3600;
  *   2. to a branch selection list if no return URL is set.
  */
 export default async function BookIndex() {
-  // name: "desc" puts สุขุมวิท (ส) before บางนา (บ) — Thai ส > บ Unicode order.
-  // Open branches (bookingEnabled) still float to the top.
   const branches = await prisma.branch.findMany({
     where:   { isActive: true },
-    orderBy: [{ bookingEnabled: "desc" }, { name: "desc" }],
+    orderBy: BRANCH_ORDER,
     select:  { id: true, name: true, address: true, phone: true, bookingEnabled: true },
   });
 

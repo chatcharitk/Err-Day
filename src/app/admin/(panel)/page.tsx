@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getMembershipBranchByCustomer } from "@/lib/membership";
 import { branchCode } from "@/lib/branch-display";
 import { SALE_ONLY_SKUS } from "@/lib/capacity";
@@ -83,7 +84,7 @@ export default async function AdminDashboard({
     visitsPerCustomer,
   ] = await Promise.all([
     prisma.branch.findMany({
-      where: { isActive: true }, orderBy: { name: "asc" },
+      where: { isActive: true }, orderBy: BRANCH_ORDER,
       select: { id: true, name: true },
     }),
 
@@ -187,11 +188,12 @@ export default async function AdminDashboard({
   // (derived from the membership's latest POS booking). Manual entries have no
   // booking → counted as "unknown".
   const memberBranch = await getMembershipBranchByCustomer(activeMemberRows.map(m => m.customerId));
-  const membersByBranch = { s1: 0, s2: 0, unknown: 0 };
+  const membersByBranch = { s1: 0, s2: 0, s3: 0, unknown: 0 };
   for (const m of activeMemberRows) {
     const code = branchCode(memberBranch.get(m.customerId));
     if      (code === "S1") membersByBranch.s1++;
     else if (code === "S2") membersByBranch.s2++;
+    else if (code === "S3") membersByBranch.s3++;
     else                    membersByBranch.unknown++;
   }
 

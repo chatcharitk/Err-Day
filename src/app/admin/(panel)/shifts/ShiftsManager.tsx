@@ -60,8 +60,6 @@ function shortName(name: string): string {
   return name.replace(/^err\.day\s*/i, "").replace(/^สาขา/, "").replace(/เซ็นทรัลเวิลด์/, "เซ็นทรัล").trim() || name;
 }
 
-/** สาขา 1, 2, 3 order the shop uses; any new branch goes after. */
-const BRANCH_ORDER = ["branch-sukhumvit", "branch-bangna", "branch-centralworld"];
 const ALL = "all";
 
 const hm = (t: string) => t.replace(/^0/, "").replace(/:00$/, "");
@@ -82,10 +80,6 @@ function formatRangeLabel(start: Date, end: Date): string {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function ShiftsManager({ branches }: { branches: Branch[] }) {
-  const ordered = useMemo(() => [...branches].sort((a, b) => {
-    const ia = BRANCH_ORDER.indexOf(a.id), ib = BRANCH_ORDER.indexOf(b.id);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.name.localeCompare(b.name);
-  }), [branches]);
   // All branches side by side by default; the picker narrows to one.
   const [branchId,  setBranchId]  = useState(() => (branches.length > 1 ? ALL : defaultBranchId(branches)));
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
@@ -101,7 +95,7 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
     if (!branchId) return;
     setLoading(true);
     try {
-      const results = await Promise.all(ordered.map(async (b) => {
+      const results = await Promise.all(branches.map(async (b) => {
         const res = await fetch(`/api/admin/branches/${b.id}/shifts?from=${ymd(weekStart)}&to=${ymd(weekEnd)}`);
         const data = await res.json();
         return [b.id, (data.staff ?? []) as StaffWithShifts[]] as const;
@@ -112,13 +106,13 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
     } finally {
       setLoading(false);
     }
-  }, [branchId, ordered, weekStart, weekEnd]);
+  }, [branchId, branches, weekStart, weekEnd]);
 
-  const shown = branchId === ALL ? ordered : ordered.filter((b) => b.id === branchId);
+  const shown = branchId === ALL ? branches : branches.filter((b) => b.id === branchId);
 
   // Same person = same name across branch rows (each branch has its own Staff row).
   const elsewhere = (branch: string, name: string, day: Date): string[] =>
-    ordered.filter((b) => b.id !== branch).flatMap((b) =>
+    branches.filter((b) => b.id !== branch).flatMap((b) =>
       (byBranch[b.id] ?? []).filter((x) => x.name === name)
         .flatMap((x) => x.shifts.filter((sh) => sameDay(sh.date, day))
           .map((sh) => `${shortName(b.name)} ${hm(sh.startTime)}–${hm(sh.endTime)}`)));
@@ -177,8 +171,8 @@ export default function ShiftsManager({ branches }: { branches: Branch[] }) {
               className="text-sm px-3 py-2 rounded-lg bg-white"
               style={{ border: "1.5px solid #E8D8CC", color: "#3B2A24" }}
             >
-              {ordered.length > 1 && <option value={ALL}>ทุกสาขา</option>}
-              {ordered.map((b) => (
+              {branches.length > 1 && <option value={ALL}>ทุกสาขา</option>}
+              {branches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
             </select>

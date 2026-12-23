@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { getKioskBranch } from "@/lib/kiosk-auth";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import SetupClient from "./SetupClient";
 
 export const dynamic  = "force-dynamic";
@@ -17,7 +18,7 @@ export default async function DeskSetupPage() {
 
   const [branches, current] = await Promise.all([
     prisma.branch.findMany({
-      where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true },
+      where: { isActive: true }, orderBy: BRANCH_ORDER, select: { id: true, name: true },
     }),
     getKioskBranch(),
   ]);

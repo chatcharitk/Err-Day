@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { loadHeldMemberships } from "@/lib/membership-held";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCurrentStaffPerson } from "@/lib/staff-auth";
 import { maskPhone } from "@/lib/staff-person";
 import StaffDashboard from "./StaffDashboard";
@@ -68,7 +69,7 @@ export default async function StaffHome() {
     prisma.staffShift.findMany({
       where: { staffId: { in: me.person.staffIds }, date: { gte: monday, lte: sunday } },
       select: { date: true, startTime: true, endTime: true, staff: { select: { branch: { select: { name: true } } } } },
-      orderBy: { date: "asc" },
+      orderBy: [{ date: "asc" }, { startTime: "asc" }, { staff: { branch: BRANCH_ORDER } }],
     }),
   ]);
 
@@ -112,7 +113,7 @@ export default async function StaffHome() {
   };
 
   const [branches, cheerDue] = await Promise.all([
-    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: BRANCH_ORDER }),
     // Only customers this stylist did — due in the last 7 days, not back yet.
     loadCheerDue({ staffIds: me.person.staffIds, graceDays: 6 }),
   ]);

@@ -61,7 +61,9 @@ function scopeLabel(c: Campaign, services: ServiceOpt[], branches: BranchOpt[]) 
   const svc = c.serviceIds.length
     ? `เฉพาะ ${c.serviceIds.map(id => services.find(s => s.id === id)?.nameTh ?? id).join(", ")}`
     : c.categories.length ? `เฉพาะ ${c.categories.join(", ")}` : "ทุกบริการ (ยกเว้นสมาชิก/แพ็กเกจ)";
-  const br = c.branchIds.length ? ` · สาขา ${c.branchIds.map(id => branches.find(b => b.id === id)?.name ?? id).join(", ")}` : "";
+  // Saved in the order they were ticked; show them in the app's branch order (inactive ones last).
+  const at = (id: string) => { const i = branches.findIndex(b => b.id === id); return i < 0 ? branches.length : i; };
+  const br = c.branchIds.length ? ` · สาขา ${[...c.branchIds].sort((x, y) => at(x) - at(y)).map(id => branches.find(b => b.id === id)?.name ?? id).join(", ")}` : "";
   return svc + br;
 }
 

@@ -35,7 +35,7 @@ export interface DashboardData {
   activeMembers: number;
   newMembersThisMonth: number;
   /** Active members split by the branch they bought/renewed at (S1/S2/unknown). */
-  membersByBranch: { s1: number; s2: number; unknown: number };
+  membersByBranch: { s1: number; s2: number; s3: number; unknown: number };
   /** Customers with exactly one completed visit and nothing since. All branches. */
   oneTimeGone: number;
   oneTimeGonePct: number;
@@ -376,6 +376,9 @@ export default function DashboardView({ data }: { data: DashboardData }) {
             </span>
             <span className="px-1.5 py-0.5 rounded font-medium" style={{ background: "#F0E4D8", color: PRIMARY }}>
               S2 {membersByBranch.s2}
+            </span>
+            <span className="px-1.5 py-0.5 rounded font-medium" style={{ background: "#F0E4D8", color: PRIMARY }}>
+              S3 {membersByBranch.s3}
             </span>
             {membersByBranch.unknown > 0 && <span>· ไม่ระบุ {membersByBranch.unknown}</span>}
           </div>

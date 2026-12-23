@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCurrentStaffPerson } from "@/lib/staff-auth";
 import { bangkokTodayStr } from "@/lib/payroll";
 import { hiddenWeeks } from "@/lib/shift-visibility";
@@ -37,7 +38,7 @@ export default async function StaffTeamPage({ searchParams }: { searchParams: Pr
 
   const weekHidden = (await hiddenWeeks([monday])).has(monday);
   const [branches, shifts] = await Promise.all([
-    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: BRANCH_ORDER }),
     prisma.staffShift.findMany({
       where: { date: { gte: new Date(days[0] + "T00:00:00Z"), lte: new Date(days[6] + "T23:59:59Z") } },
       select: { date: true, startTime: true, endTime: true, staffId: true, staff: { select: { name: true, branchId: true } } },

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { bangkokTodayKey } from "@/lib/member-pricing";
 import { couponStatus } from "@/lib/coupons";
 import { campaignPhase, ymdOf, ymdRange } from "@/lib/coupon-rules";
@@ -35,7 +36,7 @@ export default async function CouponsView({ selectedId, basePath, compact }: { s
       },
     }) : null,
     prisma.service.findMany({ where: { isActive: true }, select: { id: true, nameTh: true, category: true }, orderBy: [{ category: "asc" }, { nameTh: "asc" }] }),
-    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: BRANCH_ORDER }),
     // Slots taken today per campaign (daily-limited campaigns show x/limit on the card).
     prisma.booking.groupBy({
       by: ["couponCampaignId"], where: { couponCampaignId: { not: null }, status: { not: "CANCELLED" }, date: dayWindow(today) }, _count: { _all: true },

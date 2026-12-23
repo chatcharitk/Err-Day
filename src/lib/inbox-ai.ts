@@ -1,6 +1,7 @@
 import { ApiError, FunctionCallingConfigMode, ThinkingLevel, type Content, type FunctionDeclaration, type Part } from "@google/genai";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { gemini, GEMINI_MODEL } from "@/lib/gemini";
 import { aiDraftsOn } from "@/lib/ai-drafts";
 import type { Prisma } from "@/generated/prisma/client";
@@ -116,12 +117,12 @@ Hard rules:
 
 export async function shopFacts(today: string): Promise<string> {
   const branches = await prisma.branch.findMany({
-    where: { isActive: true }, orderBy: { id: "asc" },
+    where: { isActive: true }, orderBy: BRANCH_ORDER,
     select: { id: true, name: true, address: true, phone: true, openTime: true, closeTime: true, mapUrl: true, bookingEnabled: true },
   });
   const rows = await prisma.branchService.findMany({
     where: { isActive: true, service: { isActive: true, isPublic: true } },
-    orderBy: [{ branchId: "asc" }, { service: { category: "asc" } }, { price: "asc" }],
+    orderBy: [{ branch: BRANCH_ORDER }, { service: { category: "asc" } }, { price: "asc" }],
     select: {
       branchId: true, serviceId: true, price: true, duration: true,
       service: { select: { nameTh: true, name: true, category: true, descriptionTh: true, memberPrice: true, memberDiscountPercent: true, endsOn: true } },

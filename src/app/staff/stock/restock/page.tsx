@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentStaffPerson } from "@/lib/staff-auth";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { shortBranchName } from "@/lib/stock";
 import { loadRestockRows } from "@/lib/restock-rows";
 import RestockForm from "@/components/restock/RestockForm";
@@ -14,7 +15,7 @@ export const metadata = { title: "แจ้งของที่ต้องเ�
 export default async function StaffRestockPage() {
   const me = await getCurrentStaffPerson();
   if (!me) redirect("/staff/login");
-  const branches = (await prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { createdAt: "asc" } }))
+  const branches = (await prisma.branch.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: BRANCH_ORDER }))
     .map(b => ({ id: b.id, name: shortBranchName(b.name) }));
   const mine = branches.some(b => b.id === me.branchId) ? me.branchId : null;
   const rows = await loadRestockRows({ branchId: mine ?? undefined, doneLimit: 5 });

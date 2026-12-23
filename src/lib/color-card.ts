@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { customerLabel } from "@/lib/customer-name";
 import { VISIT_PUBLIC_SELECT, cleanZones, type ColorZone } from "@/lib/color";
 import { tubeSize } from "@/lib/color-options";
@@ -18,7 +19,7 @@ export async function loadColorCard(customerId: string) {
   if (!customer) return null;
   const [visits, branches] = await Promise.all([
     prisma.colorVisit.findMany({ where: { customerId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 40, select: VISIT_PUBLIC_SELECT }),
-    prisma.branch.findMany({ select: { id: true, name: true }, orderBy: { createdAt: "asc" } }),
+    prisma.branch.findMany({ select: { id: true, name: true }, orderBy: BRANCH_ORDER }),
   ]);
   const branchName = (id: string) => branches.find(b => b.id === id)?.name.replace(/^err\.day\s*สาขา/, "") ?? id;
   return {

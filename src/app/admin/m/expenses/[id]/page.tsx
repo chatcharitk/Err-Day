@@ -2,6 +2,7 @@ import { expenseBranchOptions } from "@/lib/branch-label";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import MobileExpenseForm from "../MobileExpenseForm";
 
 export const dynamic  = "force-dynamic";
@@ -27,7 +28,7 @@ export default async function EditMobileExpensePage({
       // Includes not-yet-open branches (isActive=false) so set-up costs can be
       // booked against them before launch; they're labelled below.
       where:   {},
-      orderBy: { name: "asc" },
+      orderBy: BRANCH_ORDER,
       select:  { id: true, name: true, isActive: true },
     }),
   ]);

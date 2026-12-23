@@ -14,6 +14,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { pushText, pushLine, multicastText } from "@/lib/line-messaging";
 import { buildCouponReceivedFlex } from "@/lib/flex/coupon";
 import { buildBookingFlex } from "@/lib/flex/booking";
@@ -592,7 +593,7 @@ export async function sendStaffShiftSummary(): Promise<{ status: string; count: 
     // staff member still appears in tomorrow's schedule.
     where:  { date: { gte: dayStart, lte: dayEnd }, staff: { isActive: true } },
     select: { startTime: true, endTime: true, staff: { select: { name: true, branch: { select: { name: true } } } } },
-    orderBy: [{ startTime: "asc" }],
+    orderBy: [{ staff: { branch: BRANCH_ORDER } }, { startTime: "asc" }],
   });
 
   // Group lines by branch name
@@ -1160,7 +1161,7 @@ export async function sendOwnerPayrollSummary(): Promise<{ status: string; total
   const baht = (s: number) => `฿${(s / 100).toLocaleString("th-TH", { maximumFractionDigits: 2 })}`;
 
   const branches = await prisma.branch.findMany({
-    where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true },
+    where: { isActive: true }, orderBy: BRANCH_ORDER, select: { id: true, name: true },
   });
 
   const sections: string[] = [];

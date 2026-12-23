@@ -1,6 +1,7 @@
 import { servicesOfferedWhere } from "@/lib/addon-availability";
 import { addonsOfferedWhere } from "@/lib/addon-availability";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCachedBranchStaff } from "@/lib/branches-cache";
 import { defaultBranchId } from "@/lib/utils";
 import PosTerminal from "./PosTerminal";
@@ -16,7 +17,7 @@ export default async function PosPage({
 
   const branches = await prisma.branch.findMany({
     where: { isActive: true },
-    orderBy: { name: "asc" },
+    orderBy: BRANCH_ORDER,
   });
 
   // If redirected from a calendar booking, load it for pre-fill

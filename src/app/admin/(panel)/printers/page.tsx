@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { isAgentOnline } from "@/lib/print-agent";
 import PrinterManager from "./PrinterManager";
@@ -12,7 +13,7 @@ export default async function PrintersPage() {
   }
   const branches = await prisma.branch.findMany({
     where: { isActive: true },
-    orderBy: { name: "asc" },
+    orderBy: BRANCH_ORDER,
     select: { id: true, name: true, printAgentKeyHash: true, printAgentSeenAt: true },
   });
   const jobs = await prisma.printJob.findMany({

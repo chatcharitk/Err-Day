@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { requireAdmin, requireOwner } from "@/lib/admin-auth";
 import { jsonSnapshot } from "@/lib/finance-audit";
 export async function GET(request: Request) {
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
     const staff = await prisma.staff.findMany({
       where: { isActive: true },
       select: { id: true, name: true, branch: { select: { name: true } } },
-      orderBy: { name: "asc" },
+      orderBy: [{ name: "asc" }, { branch: BRANCH_ORDER }],
     });
     const stats = await prisma.expense.groupBy({
       by: ["vendorId"],

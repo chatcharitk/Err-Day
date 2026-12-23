@@ -26,6 +26,7 @@
 import { after, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { replyLine } from "@/lib/line-messaging";
 import { findCardByKeyword } from "@/lib/flex/tarot-cards";
 import { buildTarotFlex, buildReviewFlex } from "@/lib/flex/tarot";
@@ -147,7 +148,7 @@ async function processReply(event: LineEvent, userId: string | undefined): Promi
 
   if (event.source?.type === "user" && isContactKeyword(text)) {
     try {
-      const branches = await prisma.branch.findMany({ where: { isActive: true }, select: { name: true, phone: true }, orderBy: { createdAt: "asc" } });
+      const branches = await prisma.branch.findMany({ where: { isActive: true }, select: { name: true, phone: true }, orderBy: BRANCH_ORDER });
       const result = await replyLine(event.replyToken, [buildContactFlex(branches)]);
       if (!result.ok) console.error("[webhook] contact reply failed:", result.error);
     } catch (e) {

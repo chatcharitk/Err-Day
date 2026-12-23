@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCachedBranches } from "@/lib/branches-cache";
 import { defaultBranchId } from "@/lib/utils";
 import CapacityView from "./CapacityView";
@@ -23,7 +24,7 @@ export default async function CapacityPage({
   // Full branch records (need onlineCap + bookingEnabled which aren't in the slim cache)
   const branches = await prisma.branch.findMany({
     where: { isActive: true },
-    orderBy: { name: "asc" },
+    orderBy: BRANCH_ORDER,
     select: { id: true, name: true, onlineCap: true, bookingEnabled: true },
   });
 

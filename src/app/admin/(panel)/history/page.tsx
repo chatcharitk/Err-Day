@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import SalesHistory from "./SalesHistory";
 import { tipIncomeSatang } from "@/lib/tip-income";
 
@@ -50,7 +51,7 @@ export default async function HistoryPage({
       },
       orderBy: [{ date: "desc" }, { startTime: "desc" }],
     }),
-    prisma.branch.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.branch.findMany({ where: { isActive: true }, orderBy: BRANCH_ORDER, select: { id: true, name: true } }),
     prisma.staff.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, branchId: true } }),
     prisma.service.findMany({ where: { isActive: true }, orderBy: [{ category: "asc" }, { nameTh: "asc" }], select: { id: true, name: true, nameTh: true } }),
   ]);

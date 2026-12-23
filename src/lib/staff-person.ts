@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -33,7 +34,7 @@ export async function personForStaff(staffId: string): Promise<StaffPerson | nul
   const key = personKeyOf(me);
   const rows = key === me.id
     ? [me]
-    : (await prisma.staff.findMany({ where: { phone: { not: null } }, select: { id: true, name: true, phone: true, branchId: true } }))
+    : (await prisma.staff.findMany({ where: { phone: { not: null } }, select: { id: true, name: true, phone: true, branchId: true }, orderBy: { branch: BRANCH_ORDER } }))
         .filter(r => personKeyOf(r) === key);
   return {
     key,
@@ -48,7 +49,7 @@ export async function activePeople(): Promise<StaffPerson[]> {
   const rows = await prisma.staff.findMany({
     where: { isActive: true },
     select: { id: true, name: true, phone: true, branchId: true },
-    orderBy: { name: "asc" },
+    orderBy: [{ name: "asc" }, { branch: BRANCH_ORDER }],
   });
   const byKey = new Map<string, StaffPerson>();
   for (const r of rows) {

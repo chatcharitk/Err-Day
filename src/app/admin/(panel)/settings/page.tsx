@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import SettingsManager from "./SettingsManager";
 
 export const revalidate = 30;
@@ -7,7 +8,7 @@ export default async function SettingsPage() {
   const [branches, company] = await Promise.all([
     prisma.branch.findMany({
       where: { isActive: true },
-      orderBy: { name: "asc" },
+      orderBy: BRANCH_ORDER,
       select: {
         id: true, name: true, address: true, phone: true,
         openTime: true, closeTime: true,

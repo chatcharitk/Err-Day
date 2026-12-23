@@ -23,6 +23,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import {
   sendBookingReminder4h,
@@ -168,7 +169,7 @@ export async function GET(request: Request) {
   const bkkNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
   if (bkkNow.getUTCHours() >= 9) {
     const today = bkkNow.toISOString().slice(0, 10);
-    const branches = await prisma.branch.findMany({ select: { id: true } });
+    const branches = await prisma.branch.findMany({ select: { id: true }, orderBy: BRANCH_ORDER });
     for (const { id: branchId } of branches) {
       try {
         await prisma.notificationLog.create({

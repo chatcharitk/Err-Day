@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { BRANCH_ORDER } from "@/lib/branch-order";
 import { Suspense } from "react";
 import CustomerHub from "./CustomerHub";
 
@@ -13,14 +14,8 @@ export const revalidate = 3600;
 export default async function HomePage() {
   const branches = await prisma.branch.findMany({
     where:   { isActive: true },                                  // only admin-active branches
-    orderBy: [{ bookingEnabled: "desc" }, { name: "asc" }],      // open branches first
+    orderBy: BRANCH_ORDER,
     select:  { id: true, name: true, address: true, phone: true, bookingEnabled: true },
-  });
-  const branchOrder = ["branch-sukhumvit", "branch-bangna"];
-  branches.sort((a, b) => {
-    const aIndex = branchOrder.indexOf(a.id);
-    const bIndex = branchOrder.indexOf(b.id);
-    return (aIndex === -1 ? 999 : aIndex) - (bIndex === -1 ? 999 : bIndex);
   });
 
   return (

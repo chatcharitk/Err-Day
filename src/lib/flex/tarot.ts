@@ -99,7 +99,7 @@ export function buildTarotFlex(card: TarotCard): LineMessage {
           },
           {
             type:  "text",
-            text:  "err.day · สาขาสุขุมวิท · สาขาบางนา",
+            text:  "err.day · สุขุมวิท · บางนา · เซ็นทรัลเวิลด์",
             size:  "xxs",
             color: MUTED,
             align: "center",
@@ -112,13 +112,14 @@ export function buildTarotFlex(card: TarotCard): LineMessage {
 
 
 /**
- * "Thanks — please review us on Google" Flex card with TWO buttons (one
- * per branch). The QR text doesn't tell us which branch the customer
- * came from, so we offer both and let the customer pick.
+ * "Thanks — please review us on Google" Flex card with one button
+ * per branch. The QR text doesn't tell us which branch the customer
+ * came from, so we offer all and let the customer pick.
  *
  * Configure URLs via env vars:
  *   GOOGLE_REVIEW_URL_SUKHUMVIT
  *   GOOGLE_REVIEW_URL_BANGNA
+ *   GOOGLE_REVIEW_URL_CENTRALWORLD
  *
  * Get them from Google Maps → your salon listing → "Write a review" link.
  */
@@ -130,6 +131,8 @@ export function buildReviewFlex(): LineMessage {
     ?? "https://g.page/r/CQaI2r3lJUNJEAI/review";
   const bangnaUrl    = process.env.GOOGLE_REVIEW_URL_BANGNA
     ?? "https://g.page/r/Cf6Hn2PnBH5XEAI/review";
+  const centralworldUrl = process.env.GOOGLE_REVIEW_URL_CENTRALWORLD
+    ?? "https://g.page/r/CbehZ-qrggiZEAI/review";
 
   return {
     type: "flex",
@@ -206,6 +209,17 @@ export function buildReviewFlex(): LineMessage {
               type:  "uri",
               label: "⭐ รีวิว · สาขาบางนา",
               uri:   bangnaUrl,
+            },
+          },
+          {
+            type:   "button",
+            style:  "primary",
+            color:  PRIMARY,
+            height: "sm",
+            action: {
+              type:  "uri",
+              label: "⭐ รีวิว · สาขาเซ็นทรัลเวิลด์",
+              uri:   centralworldUrl,
             },
           },
         ],
