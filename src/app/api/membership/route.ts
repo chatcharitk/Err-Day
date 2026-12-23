@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin-auth";
 import { findActivePackages } from "@/lib/packages";
 import { hasMemberPricingOnDate } from "@/lib/member-pricing";
 
@@ -15,13 +16,24 @@ export async function GET(request: Request) {
 
   const customer = await prisma.customer.findUnique({
     where: { phone },
-    include: {
+    // This route is public (the booking page asks it for member pricing), so it
+    // lists what may leave the server. Never add notes, email, birthday, LINE id
+    // or anything else that belongs to the shop or the customer alone.
+    select: {
+      id: true,
+      name: true,
+      phone: true,
       membership: { include: { tier: true } },
       bookings: {
         where: { status: "COMPLETED" },
         orderBy: { date: "desc" },
         take: 5,
-        include: { service: true, branch: true },
+        select: {
+          id: true,
+          date: true,
+          service: { select: { name: true } },
+          branch:  { select: { name: true } },
+        },
       },
     },
   });
@@ -58,6 +70,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const gate = await requireAdmin().catch((e: unknown) => e as Response);
+  if (gate instanceof Response) return gate;
+
   const { phone, name } = await request.json();
   if (!phone || !name) return NextResponse.json({ error: "Missing fields" }, { status: 400 });
 

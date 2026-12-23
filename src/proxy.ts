@@ -1,23 +1,21 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { ADMIN_COOKIE, isValidSessionToken } from "@/lib/admin-auth";
 
 /**
- * Admin auth gate.
+ * Admin auth gate — the one check every /admin page and /api/admin route goes
+ * through.
  *
- * The proxy runs in the edge runtime so it can't import prisma. It only
- * checks for the presence of the `admin_session` cookie. The actual session
- * validity is checked downstream by `getCurrentAdmin()` inside server
- * components and API routes — if the cookie is invalid/expired, those
- * paths will reject with 401 / redirect, which is fine.
+ * It looks the session up in the database (the proxy runs on Node.js, so prisma
+ * works here). Having a cookie is not enough: many admin pages load customer
+ * data without a check of their own, so a made-up cookie must stop here.
+ * If the lookup itself fails it throws, and the request is refused.
  *
  * Allowed without auth:
  *   • /admin/login                           (the login page itself)
  *   • /api/admin/auth/login | /logout         (auth endpoints)
  */
-
-const ADMIN_COOKIE = "admin_session";
-
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Don't gate the login page or auth endpoints
@@ -29,9 +27,9 @@ export function proxy(request: NextRequest) {
   }
 
   const token = request.cookies.get(ADMIN_COOKIE)?.value;
-  if (token) return NextResponse.next();
+  if (token && await isValidSessionToken(token)) return NextResponse.next();
 
-  // No cookie — block access
+  // Not logged in, expired, or a made-up cookie — block access
   if (pathname.startsWith("/api/admin/")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

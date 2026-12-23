@@ -58,6 +58,8 @@ export async function destroySession(): Promise<void> {
   const token = c.get(ADMIN_COOKIE)?.value;
   if (token) {
     await prisma.adminSession.deleteMany({ where: { token } });
+    adminCache.delete(token);
+    validTokens.delete(token);
   }
   c.delete(ADMIN_COOKIE);
 }
@@ -111,20 +113,28 @@ export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
   return value;
 }
 
-/**
- * Edge-runtime safe lookup using the cookie token directly.
- * Used by the Next.js middleware which can't import prisma.
- * Pass the token from req.cookies and we'll do a fetch back to a tiny
- * verification endpoint — avoids running prisma in the edge runtime.
- */
+// Tokens the proxy has just confirmed. Only good answers are kept, so a login
+// works at once; a removed session or disabled user stops within a minute.
+const validTokens = new Map<string, number>();
+const VALID_TOKEN_MS = 60_000;
+
+/** Is this cookie value a live session of an active admin? Used by proxy.ts. */
 export async function isValidSessionToken(token: string): Promise<boolean> {
+  // Our tokens are 64 hex characters; anything else never reaches the database.
+  if (!/^[0-9a-f]{64}$/.test(token)) return false;
+
+  const now = Date.now();
+  if ((validTokens.get(token) ?? 0) > now) return true;
+  validTokens.delete(token);
+
   const session = await prisma.adminSession.findUnique({
     where: { token },
     select: { expiresAt: true, user: { select: { isActive: true } } },
   });
-  if (!session) return false;
-  if (session.expiresAt < new Date()) return false;
-  if (!session.user.isActive) return false;
+  if (!session || session.expiresAt.getTime() <= now || !session.user.isActive) return false;
+
+  if (validTokens.size > 100) validTokens.clear();
+  validTokens.set(token, Math.min(now + VALID_TOKEN_MS, session.expiresAt.getTime()));
   return true;
 }
 
