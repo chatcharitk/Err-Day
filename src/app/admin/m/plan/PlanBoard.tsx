@@ -284,10 +284,6 @@ export default function PlanBoard({ branches, branchId, days, prevFrom, nextFrom
         </div>
       )}
 
-      {view === "week" && (
-        <WeekMap week={week} dur={dur} people={people} today={today} now={now} onPick={(d, t) => { setDate(d); openAt(t); }} />
-      )}
-
       {sheet && (
         <BookSheet {...{ sheet, day, starts, dur, people, board, today, now, branchId }} setDur={setDur} onChange={setSheet} onClose={() => setSheet(null)} />
       )}
@@ -414,41 +410,6 @@ function Grid({ day, board, over, starts, dur, people, earliest, noRoster, now, 
         {now != null && now >= top && now <= bottom && <div className="absolute left-10 right-2 h-0.5 z-[5] pointer-events-none" style={{ top: (now - top) * PX, background: "#DC2626" }} />}
       </div>
     </>
-  );
-}
-
-function WeekMap({ week, dur, people, today, now, onPick }: {
-  week: { day: PlanDay; starts: FreeStart[] }[]; dur: number; people: number; today: string; now: number; onPick: (date: string, t: number) => void;
-}) {
-  const lo = Math.floor(Math.min(...week.map((w) => w.day.open)) / 60), hi = Math.ceil(Math.max(...week.map((w) => w.day.close)) / 60);
-  return (
-    <div className="px-2">
-      <p className="px-1 pb-1 text-xs" style={{ color: MUTED }}>เลข = ช่างว่างกี่คน สำหรับลูกค้า{people > 1 ? ` ${people} คนพร้อมกัน คนละ ` : "ที่ใช้เวลา "}{DUR_LABEL[dur]} · แตะเพื่อจอง</p>
-      <table className="w-full table-fixed text-center" style={{ borderSpacing: 3, borderCollapse: "separate" }}>
-        <thead><tr><th className="w-10" />{week.map(({ day }) => (
-          <th key={day.date} className="text-xs font-medium" style={{ color: MUTED }}>{day.date === today ? "วันนี้" : DOW[dowOf(day.date)]}<b className="block text-sm" style={{ color: TEXT }}>{dayNo(day.date)}</b></th>
-        ))}</tr></thead>
-        <tbody>{Array.from({ length: hi - lo }, (_, i) => lo + i).map((h) => (
-          <tr key={h} id={`plan-h${h}`}>
-            <th className="text-xs font-medium" style={{ color: MUTED }}>{h}:00</th>
-            {week.map(({ day, starts }) => {
-              const here = starts.filter((s) => Math.floor(s.t / 60) === h);
-              const n = Math.max(0, ...here.map((s) => s.count));
-              const blank = !day.staff.length || (h + 1) * 60 <= day.open || h * 60 >= day.close || day.date < today || (day.date === today && (h + 1) * 60 <= now);
-              const cls = "flex w-full h-9 items-center justify-center rounded-md text-sm font-bold";
-              return (
-                <td key={day.date} className="p-0">
-                  {blank ? <span className={cls} style={{ background: "#F1ECE8", color: "#A79488" }}>{!day.staff.length && day.date >= today && h * 60 >= day.open && h * 60 < day.close ? "?" : ""}</span>
-                    : n ? <button type="button" className={cls} style={tone(n, people)} onClick={() => onPick(day.date, here[0].t)} aria-label={`วันที่ ${dayNo(day.date)} เวลา ${h} นาฬิกา ว่าง ${n} คน`}>{n}</button>
-                    : <span className={cls} style={tone(0, people)} aria-label={people > 1 ? `ว่างไม่ถึง ${people} คน` : "เต็ม"}><X size={13} strokeWidth={3} /></span>}
-                </td>
-              );
-            })}
-          </tr>
-        ))}</tbody>
-      </table>
-      {week.some((w) => !w.day.staff.length && w.day.date >= today) && <p className="px-1 pt-2 text-xs" style={{ color: MUTED }}>? = ยังไม่ได้ลงตารางงานช่าง</p>}
-    </div>
   );
 }
 

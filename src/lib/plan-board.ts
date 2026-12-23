@@ -45,8 +45,8 @@ export interface Lane {
 export interface Board { lanes: Lane[]; over: PlanBooking[] }
 export interface FreeStart { t: number; laneIds: string[]; count: number }
 
-export type PlanView = "grid" | "hours" | "week";
-export const PLAN_VIEWS: [PlanView, string][] = [["grid", "ตารางช่าง"], ["hours", "รายชั่วโมง"], ["week", "7 วัน"]];
+export type PlanView = "grid" | "hours";
+export const PLAN_VIEWS: [PlanView, string][] = [["grid", "ตารางช่าง"], ["hours", "รายชั่วโมง"]];
 export const PLAN_DURATIONS = [45, 60, 90, 180];
 /** Customers arriving together, each needing their own stylist at the same time. */
 export const PLAN_PEOPLE = [1, 2, 3, 4, 5];

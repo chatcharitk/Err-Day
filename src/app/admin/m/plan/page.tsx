@@ -42,7 +42,7 @@ export default async function PlanPage({ searchParams }: {
       serverNow={timeToMins(bangkokNowHm())}
       initial={{
         date: wanted,
-        view: PLAN_VIEWS.some(([k]) => k === sp.view) ? (sp.view as PlanView) : "grid",
+        view: PLAN_VIEWS.some(([k]) => k === sp.view) ? (sp.view as PlanView) : "hours",
         dur: PLAN_DURATIONS.includes(dur) ? dur : PLAN_DURATIONS[0],
         people: PLAN_PEOPLE.includes(people) ? people : 1,
       }}
