@@ -30,6 +30,14 @@ export async function POST(request: Request) {
     // Verified server-side — never trust the client's skipConflictCheck flag.
     const isAdminCaller = await requireAdmin().then(() => true, () => false);
 
+    // Skipping the queue check, choosing a status (COMPLETED records a paid sale
+    // and issues a receipt), walk-ins, extra stylists and internal notes are for
+    // staff. The booking page sends none of them, so without a login: refuse.
+    if (!isAdminCaller && (skipConflictCheck || body.status !== undefined || isWalkin
+      || extraStaffIds !== undefined || internalNotes !== undefined)) {
+      return NextResponse.json({ error: "กรุณาเข้าสู่ระบบแอดมินใหม่" }, { status: 401 });
+    }
+
     // Customer-facing callers must never be able to influence staff payroll.
     // Supplying a manual commission therefore requires an admin session.
     if (commissionSatang !== undefined) {
@@ -323,36 +331,4 @@ export async function POST(request: Request) {
     console.error("Booking error:", error);
     return NextResponse.json({ error: "Failed to create booking" }, { status: 500 });
   }
-}
-
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const branchId = searchParams.get("branchId");
-
-  // Capped at 500 rows — without a cap the unfiltered fetch could pull every
-  // booking ever made. Callers needing more should paginate via ?cursor/?take.
-  const bookings = await prisma.booking.findMany({
-    where:   branchId ? { branchId } : undefined,
-    select: {
-      id: true,
-      date: true,
-      startTime: true,
-      endTime: true,
-      status: true,
-      totalPrice: true,
-      commissionSatang: true,
-      notes: true,
-      activatesMembership: true,
-      branchId: true,
-      serviceId: true,
-      staffId: true,
-      customer: { select: { id: true, name: true, phone: true } },
-      service:  { select: { id: true, name: true, nameTh: true, category: true } },
-      staff:    { select: { id: true, name: true } },
-    },
-    orderBy: [{ date: "desc" }, { startTime: "desc" }],
-    take: 500,
-  });
-
-  return NextResponse.json(bookings);
 }
