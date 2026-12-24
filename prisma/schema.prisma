@@ -534,6 +534,7 @@ model AdminUser {
   sessions      AdminSession[]
   notifications AdminNotification[]
   pushSubs      PushSubscription[]
+  aiGrants      AiGrant[]
 }
 
 /// In-app notification feed for the owner/admin dashboard — the web-app
@@ -582,6 +583,59 @@ model AdminSession {
   user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([token])
+}
+
+/// One AI app (Claude …) the owner has allowed to work in this system through
+/// /api/mcp. Turned off by setting revokedAt; see src/lib/mcp/oauth.ts.
+model AiGrant {
+  id          String     @id @default(cuid())
+  userId      String
+  /// OAuth client id the app presented, and which app that is ("Claude").
+  clientId    String
+  appName     String
+  createdAt   DateTime   @default(now())
+  /// null until the app has collected its first token.
+  connectedAt DateTime?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  user        AdminUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokens      AiToken[]
+  actions     AiAction[]
+
+  @@index([userId])
+}
+
+/// Codes and tokens of a grant. Only the SHA-256 is stored.
+model AiToken {
+  hash        String    @id
+  grantId     String
+  /// CODE | ACCESS | REFRESH
+  kind        String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  /// CODE only: where it may be redeemed and the PKCE challenge.
+  redirectUri String?
+  challenge   String?
+  createdAt   DateTime  @default(now())
+  grant       AiGrant   @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId])
+}
+
+/// Every change made through an AI app: which tool, with what, and the outcome.
+model AiAction {
+  id        String   @id @default(cuid())
+  grantId   String
+  actor     String
+  tool      String
+  args      Json
+  ok        Boolean
+  result    String
+  createdAt DateTime @default(now())
+  grant     AiGrant  @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([grantId])
 }
 
 model NotificationLog {

@@ -55,6 +55,7 @@ export const ADMIN_MENU: { title: string; items: AdminMenuItem[] }[] = [
       { href: "/admin/printers", label: "เครื่องพิมพ์", ownerOnly: true },
       { href: "/admin/notifications", label: "ประวัติส่ง LINE" },
       { href: "/admin/users", label: "ผู้ใช้ระบบ", ownerOnly: true },
+      { href: "/admin/ai", label: "สั่งงานผ่าน AI", ownerOnly: true },
     ] },
   ] },
 ];

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, requireOwner } from "@/lib/admin-auth";
+import { revokeGrantsOf } from "@/lib/mcp/oauth";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -64,6 +65,8 @@ export async function PATCH(request: Request, { params }: Params) {
     if (password) {
       await prisma.adminSession.deleteMany({ where: { userId: id } });
     }
+    // Either way, and when they stop being an owner, the AI apps they connected are cut.
+    if (password || isActive === false || updated.role !== "OWNER") await revokeGrantsOf(id);
 
     return NextResponse.json(updated);
   } catch (e) {
@@ -100,6 +103,7 @@ export async function DELETE(_req: Request, { params }: Params) {
 
     await prisma.adminUser.update({ where: { id }, data: { isActive: false } });
     await prisma.adminSession.deleteMany({ where: { userId: id } });
+    await revokeGrantsOf(id);
 
     return NextResponse.json({ ok: true });
   } catch (e) {

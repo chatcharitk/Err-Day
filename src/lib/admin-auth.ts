@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { randomBytes } from "crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { AdminRole } from "@/generated/prisma/client";
 
 export const ADMIN_COOKIE = "admin_session";
@@ -71,6 +72,14 @@ export interface CurrentAdmin {
   role:     AdminRole;
 }
 
+// Set only by /api/mcp, after it has checked the AI app's own token.
+const actingAdmin = new AsyncLocalStorage<CurrentAdmin>();
+
+/** Run `fn` as this admin: every getCurrentAdmin / requireAdmin inside it answers with them. */
+export function runAsAdmin<T>(admin: CurrentAdmin, fn: () => T): T {
+  return actingAdmin.run(admin, fn);
+}
+
 /**
  * Returns the current admin (if logged in & session valid), else null.
  * Server-component / route-handler safe.
@@ -81,6 +90,9 @@ const adminCache = new Map<string, { value: CurrentAdmin | null; expires: number
 const ADMIN_CACHE_MS = 120_000;
 
 export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
+  const acting = actingAdmin.getStore();
+  if (acting) return acting;
+
   const c = await cookies();
   const token = c.get(ADMIN_COOKIE)?.value;
   if (!token) return null;
@@ -136,6 +148,19 @@ export async function isValidSessionToken(token: string): Promise<boolean> {
   if (validTokens.size > 100) validTokens.clear();
   validTokens.set(token, Math.min(now + VALID_TOKEN_MS, session.expiresAt.getTime()));
   return true;
+}
+
+/**
+ * Is this request's own login still a live owner session right now? Asks the
+ * database, never the caches above: for grants that outlive the login itself.
+ */
+export async function ownerSessionIsLive(): Promise<boolean> {
+  const token = (await cookies()).get(ADMIN_COOKIE)?.value;
+  if (!token) return false;
+  const s = await prisma.adminSession.findUnique({
+    where: { token }, select: { expiresAt: true, user: { select: { isActive: true, role: true } } },
+  });
+  return !!s && s.expiresAt.getTime() > Date.now() && s.user.isActive && s.user.role === "OWNER";
 }
 
 /** Throw-style guard for API routes that require an authenticated admin. */

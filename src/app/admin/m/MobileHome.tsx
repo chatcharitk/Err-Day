@@ -139,6 +139,7 @@ const MENU_GROUPS: { title: string; main?: boolean; items: MenuItem[] }[] = [
     { label: "คูปอง", icon: Ticket, href: "/admin/m/coupons" },
     { label: "ส่งคิวเข้ากลุ่ม", icon: Send, action: "push", color: "#166534", bg: "#F0FDF4" },
     { label: "จำนวนคิวออนไลน์", icon: Gauge, href: "/admin/m/capacity" },
+    { label: "สั่งงานผ่าน AI", icon: Sparkles, href: "/admin/ai?from=m" },
   ] },
 ];
 
