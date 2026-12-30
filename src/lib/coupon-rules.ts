@@ -47,8 +47,10 @@ const baht = (satang: number) => `฿${(satang / 100).toLocaleString("th-TH")}`;
 export function quoteCoupon(terms: CampaignTerms, lines: CouponLine[]): CouponQuote {
   const eligible = lines.filter(l => {
     if (l.amountSatang <= 0) return false;
-    if (l.serviceId && COUPON_EXCLUDED_SKUS.has(l.serviceId)) return false;
+    // A campaign that names the service itself (e.g. a free-membership gift)
+    // covers it; otherwise membership / package SKUs never take a discount.
     if (terms.serviceIds && terms.serviceIds.length > 0) return !!l.serviceId && terms.serviceIds.includes(l.serviceId);
+    if (l.serviceId && COUPON_EXCLUDED_SKUS.has(l.serviceId)) return false;
     if (terms.categories.length === 0) return true;
     return !!l.category && terms.categories.includes(l.category);
   });
@@ -69,9 +71,10 @@ export function quoteCoupon(terms: CampaignTerms, lines: CouponLine[]): CouponQu
   return { eligibleSatang, discountSatang: discount, problem: null };
 }
 
-/** "ลด 10%" / "ลด ฿100" (+ cap). */
+/** "ลด 10%" / "ลด ฿100" (+ cap) / "ฟรี" for a 100% coupon. */
 export function couponValueLabel(terms: Pick<CampaignTerms, "discountType" | "discountValue" | "maxDiscountSatang">): string {
   if (terms.discountType === "AMOUNT") return `ลด ${baht(terms.discountValue)}`;
+  if (terms.discountValue >= 100) return "ฟรี";
   const cap = terms.maxDiscountSatang ? ` (สูงสุด ${baht(terms.maxDiscountSatang)})` : "";
   return `ลด ${terms.discountValue}%${cap}`;
 }

@@ -22,6 +22,8 @@ export function buildCouponReceivedFlex(args: {
   validFrom: Date; validUntil: Date;
   minSpendSatang: number; categories: string[];
   terms: string | null;
+  /** Campaign message (e.g. a personal note on a gift) — shown in its own box. */
+  description?: string | null;
 }): LineMessage {
   const value = couponValueLabel(args);
   const until = couponUntilLabel(args.validUntil);
@@ -50,6 +52,11 @@ export function buildCouponReceivedFlex(args: {
           { type: "text", text: value, weight: "bold", size: "xxl", color: "#C2410C", wrap: true },
           { type: "text", text: until, size: "sm", color: TEXT, margin: "sm" },
           ...(conds.length ? [{ type: "text", text: conds.join(" · "), size: "xs", color: MUTED, wrap: true }] : []),
+          ...(args.description?.trim() ? [{
+            type: "box", layout: "vertical", margin: "md", paddingAll: "12px", cornerRadius: "8px",
+            backgroundColor: "#FFFFFF", borderColor: "#EADBCF", borderWidth: "1px",
+            contents: [{ type: "text", text: args.description.trim(), size: "sm", color: TEXT, wrap: true }],
+          }] : []),
           { type: "separator", margin: "md", color: "#EADBCF" },
           { type: "text", text: "กดปุ่มด้านล่างเพื่อเปิดแอป แล้วแสดงคูปองให้พนักงานตอนชำระเงินได้เลยค่ะ", size: "xs", color: MUTED, wrap: true, margin: "md" },
           ...(termsLines.length ? [

@@ -33,7 +33,7 @@ const UI = {
     terms: "Terms & conditions", showStaff: "Show to staff", showHint: "Show this screen to our staff when you pay — they tap the button below to tear the coupon", live: "LIVE",
     usedMsg: "Coupon used · staff will take the discount off your bill", usedAt: "Used", close: "Close", code: "Code",
     tearBtn: "Tear coupon (staff taps)", tearAsk: "Staff: use this coupon now? This can't be undone.", tearYes: "Yes, use coupon", tearNo: "Cancel", tearing: "Using...",
-    off: (label: string) => label.replace("ลด", "").replace("สูงสุด", "max").trim() + " off",
+    off: (label: string) => label === "ฟรี" ? "Free" : label.replace("ลด", "").replace("สูงสุด", "max").trim() + " off",
   },
 };
 
