@@ -4,7 +4,7 @@
  * "คูปองของฉัน" with the show-to-staff screen). Style mirrors flex/membership.ts.
  */
 import type { LineMessage } from "@/lib/line-messaging";
-import { couponUntilLabel, couponValueLabel } from "@/lib/coupon-rules";
+import { couponUntilLabel, couponValueLabel, isNoExpiry } from "@/lib/coupon-rules";
 
 const PRIMARY  = "#8B1D24";
 const TEXT     = "#3B2A24";
@@ -15,6 +15,16 @@ const LIFF_ID  = process.env.NEXT_PUBLIC_LIFF_ID;
 const APP_HOST = process.env.NEXT_PUBLIC_APP_URL ?? "https://book.err-daysalon.com";
 /** Opens the customer hub inside LINE (LIFF), where the coupon wallet is. */
 export const COUPON_HUB_URL = LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : APP_HOST;
+
+/**
+ * New Year look (red + gold, animated fireworks banner) for coupons sent from
+ * 25 Dec to 15 Jan. The banner is an APNG under public/line (LINE plays it
+ * when the hero image is marked animated; must stay under 300 KB).
+ */
+function isNewYearSeason(ymd: string): boolean {
+  const md = ymd.slice(5);
+  return md >= "12-25" || md <= "01-15";
+}
 
 export function buildCouponReceivedFlex(args: {
   name: string;
@@ -32,25 +42,35 @@ export function buildCouponReceivedFlex(args: {
     args.categories.length ? `เฉพาะ ${args.categories.join(", ")}` : null,
   ].filter(Boolean) as string[];
   const termsLines = (args.terms ?? "").split("\n").map(l => l.trim()).filter(Boolean).slice(0, 4);
+  const ny = isNewYearSeason(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
+  const headBg   = ny ? "#80101A" : "#C2410C";
+  const headText = ny ? "#FFD678" : "#FFFFFF";
+  const accent   = ny ? "#B8860B" : "#C2410C";
+  const button   = ny ? "#80101A" : PRIMARY;
   return {
     type: "flex",
-    altText: `🎟 คุณได้รับคูปอง ${args.name} (${value}) ${until}`,
+    altText: `🎟 คุณได้รับคูปอง ${args.name} (${value})${isNoExpiry(args.validUntil) ? "" : ` ${until}`}`,
     contents: {
       type: "bubble",
       size: "kilo",
+      ...(ny ? { hero: {
+        type: "image", url: `${APP_HOST}/line/newyear-2027.png`, size: "full",
+        aspectRatio: "600:360", aspectMode: "cover", animated: true,
+      } } : {}),
       header: {
-        type: "box", layout: "vertical", paddingAll: "16px", backgroundColor: "#C2410C",
+        type: "box", layout: "vertical", paddingAll: "16px", backgroundColor: headBg,
         contents: [
-          { type: "text", text: "🎟 คุณได้รับคูปองแล้ว!", color: "#FFFFFF", weight: "bold", size: "md", wrap: true },
-          { type: "text", text: "err·day", color: "#FFFFFF", size: "xs", margin: "xs" },
+          { type: "text", text: ny ? "🎉 ของขวัญปีใหม่ถึงแล้ว!" : "🎟 คุณได้รับคูปองแล้ว!", color: headText, weight: "bold", size: "md", wrap: true },
+          { type: "text", text: "err·day", color: headText, size: "xs", margin: "xs" },
         ],
       },
       body: {
         type: "box", layout: "vertical", spacing: "sm", paddingAll: "16px", backgroundColor: BG_BEIGE,
         contents: [
           { type: "text", text: args.name, weight: "bold", size: "md", color: TEXT, wrap: true },
-          { type: "text", text: value, weight: "bold", size: "xxl", color: "#C2410C", wrap: true },
-          { type: "text", text: until, size: "sm", color: TEXT, margin: "sm" },
+          { type: "text", text: value, weight: "bold", size: "xxl", color: accent, wrap: true },
+          // A no-expiry coupon says nothing about dates.
+          ...(isNoExpiry(args.validUntil) ? [] : [{ type: "text", text: until, size: "sm", color: TEXT, margin: "sm" }]),
           ...(conds.length ? [{ type: "text", text: conds.join(" · "), size: "xs", color: MUTED, wrap: true }] : []),
           ...(args.description?.trim() ? [{
             type: "box", layout: "vertical", margin: "md", paddingAll: "12px", cornerRadius: "8px",
@@ -68,7 +88,7 @@ export function buildCouponReceivedFlex(args: {
       footer: {
         type: "box", layout: "vertical", spacing: "sm", paddingAll: "16px", backgroundColor: BG_BEIGE,
         contents: [
-          { type: "button", style: "primary", color: PRIMARY, height: "sm", action: { type: "uri", label: "เปิดแอป ดูคูปองของฉัน", uri: COUPON_HUB_URL } },
+          { type: "button", style: "primary", color: button, height: "sm", action: { type: "uri", label: "เปิดแอป ดูคูปองของฉัน", uri: COUPON_HUB_URL } },
         ],
       },
     },
