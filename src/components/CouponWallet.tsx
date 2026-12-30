@@ -70,7 +70,7 @@ function TicketFace({ c, lang, t }: { c: MyCoupon; lang: "th" | "en"; t: (typeof
       <div className="cp-top"><small>err·day</small><strong>{t.off(couponValueLabel(cp))}</strong></div>
       <div className="cp-bottom">
         <h3>{cp.name}</h3>
-        {cp.description && <p>{cp.description}</p>}
+        {cp.description && <p style={{ whiteSpace: "pre-line" }}>{cp.description}</p>}
         <small>{untilText(cp.validUntil, lang, t)}</small>
         <code>{t.code} {cp.code}</code>
       </div>
@@ -199,7 +199,7 @@ export default function CouponWallet({ accessToken, lang }: { accessToken: strin
           <div className="coupon-value"><strong>{t.off(couponValueLabel(c.campaign))}</strong></div>
           <div className="coupon-body">
             <h3>{c.campaign.name}</h3>
-            {c.campaign.description && <p>{c.campaign.description}</p>}
+            {c.campaign.description && <p style={{ whiteSpace: "pre-line" }}>{c.campaign.description}</p>}
             {terms(c.campaign) && <p>{terms(c.campaign)}</p>}
             <small>{c.status === "upcoming" ? `${t.from} ${day(c.campaign.validFrom, lang)}` : untilText(c.campaign.validUntil, lang, t)}</small>
             {c.campaign.terms && <details className="coupon-terms"><summary>{t.terms}</summary><p>{c.campaign.terms}</p></details>}

@@ -75,7 +75,7 @@ export function buildCouponReceivedFlex(args: {
           ...(args.description?.trim() ? [{
             type: "box", layout: "vertical", margin: "md", paddingAll: "12px", cornerRadius: "8px",
             backgroundColor: "#FFFFFF", borderColor: "#EADBCF", borderWidth: "1px",
-            contents: [{ type: "text", text: args.description.trim(), size: "sm", color: TEXT, wrap: true }],
+            contents: [{ type: "text", text: args.description.trim(), size: "sm", color: TEXT, wrap: true, align: "center" }],
           }] : []),
           { type: "separator", margin: "md", color: "#EADBCF" },
           { type: "text", text: "กดปุ่มด้านล่างเพื่อเปิดแอป แล้วแสดงคูปองให้พนักงานตอนชำระเงินได้เลยค่ะ", size: "xs", color: MUTED, wrap: true, margin: "md" },
