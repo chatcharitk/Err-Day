@@ -335,6 +335,58 @@ body:has(.customer-hub.theme-christmas) { background:#e6f2e9; }
 .xm-strip-tree { width:18px; flex:none; }
 @media (prefers-reduced-motion:reduce) { .xm-snow, .xm-bulb { animation:none; } .xm-snow i { display:none; } }
 
+/* Seasonal: New Year skin (see src/lib/seasonal-theme.ts). Bright aqua, 2027's colour of the
+   year, with dark-teal text because white is unreadable on it. The brand red clashes with aqua, so --wine
+   and every red card and button turn deep sea-teal here, with sunny yellow for the calls to action. */
+@keyframes ny-burst { 0% { opacity:0; transform:translate(-50%,-50%) scale(.15); } 18% { opacity:1; } 45% { opacity:.9; transform:translate(-50%,-50%) scale(1); } 75%,100% { opacity:0; transform:translate(-50%,-46%) scale(1.12); } }
+@keyframes ny-hop { 0%,100% { transform:translateY(3px); } 50% { transform:translateY(-3px) rotate(2deg); } }
+body:has(.customer-hub.theme-newyear) { background:#d9f4f1; }
+.customer-hub.theme-newyear { --wine:#0b7078; --ink:#173f45; --muted:#557477; --line:#cde7e4; background:#f5fcfb; }
+.theme-newyear .hub-header { background:linear-gradient(135deg,#7fe0db,#55cccd); border-bottom-color:#ffffff66; overflow:hidden; }
+.theme-newyear .hub-logo, .theme-newyear .hub-profile { position:relative; z-index:1; }
+.theme-newyear .hub-logo { filter:brightness(0) opacity(.78); }
+.theme-newyear .hub-header button { position:relative; z-index:1; border-color:#07464f66 !important; color:#07464f !important; }
+.theme-newyear .line-pill { background:#ffffff80; color:#07464f; }
+.theme-newyear .welcome { position:relative; overflow:hidden; background:linear-gradient(160deg,#5fd1d0,#8ae6df); color:#07464f; }
+.theme-newyear .welcome p { color:#07464f; font-weight:600; }
+.theme-newyear .welcome-copy>span { color:#07464fcc; }
+.theme-newyear .welcome-copy, .theme-newyear .welcome-avatar { position:relative; z-index:1; }
+.theme-newyear .welcome-avatar { border-color:#fff; box-shadow:0 8px 18px #07464f33; }
+.theme-newyear .welcome-wave { background:#8ae6df; }
+.theme-newyear .member-card, .theme-newyear .empty-card { background:linear-gradient(140deg,#17939a,#0d7a82 58%,#0a636c); box-shadow:0 16px 34px -20px #084e58; }
+.theme-newyear .member-card small, .theme-newyear .empty-card small { color:#ffe58a; }
+.theme-newyear .member-card .card-stats small { color:#ffffffb8; }
+.theme-newyear .foil { background:linear-gradient(90deg,#ffd34d,#fff6cf,#ffd34d); }
+.theme-newyear .empty-card p { color:#ffffffd9; }
+.theme-newyear .empty-card a, .theme-newyear .booking-priority b { background:#ffe27a; color:#07464f; }
+.theme-newyear .package-card { background:linear-gradient(140deg,#fff0ae,#ffd75e); color:#07464f; box-shadow:0 15px 30px -22px #a87f12; }
+.theme-newyear .package-card small { color:#07464fc4; }
+.theme-newyear .package-card .card-stats em { color:#07464fc4; }
+.theme-newyear .package-card .card-stats { border-color:#07464f33; }
+.theme-newyear .booking-priority>button { background:linear-gradient(135deg,#17939a,#0d7a82); box-shadow:0 14px 30px -17px #084e58; }
+.theme-newyear .booking-priority small { color:#ffffffde; }
+.theme-newyear .appointment-title span { background:#d6f5f2; color:#0b6770; }
+.theme-newyear .appointment-actions button { border-color:#a9d9d6; color:#0b6770; }
+.theme-newyear .history-list article>span { background:#def6f4; }
+.theme-newyear .hub-dialog-actions .dialog-primary { border-color:#0b7078; background:#0b7078; }
+.theme-newyear .hub-initial { background:#fff7d6; }
+.theme-newyear .hub-tabs { background:#fcfffe; border-top-color:#d8eeeb; }
+.theme-newyear .hub-tabs button:not(.active):not(.booking-tab) { color:#64898b; }
+.theme-newyear .hub-tabs .tab-dot { background:#ff7a5c; }
+.theme-newyear .tarot-teaser small { color:#557477; }
+.theme-newyear .tarot-teaser em { color:#3f6266; }
+.theme-newyear .coupon-ticket { border-color:#ffc9b8; }
+.theme-newyear .coupon-ticket:not(.soon):not(.past):not(.torn) .coupon-value { background:linear-gradient(150deg,#f27a5e,#d4553c); }
+.theme-newyear .tarot-teaser { background:#e6f9f7; border-color:#a9e3df; }
+.theme-newyear .mini-card { background:linear-gradient(150deg,#25a9ad,#0e7f87); color:#fff3c4; }
+.ny-sky { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.ny-sky svg { position:absolute; fill:none; transform:translate(-50%,-50%); animation:ny-burst 3.6s ease-out infinite; }
+.ny-goat { position:absolute; right:90px; bottom:3px; width:62px; pointer-events:none; animation:ny-hop 2.8s ease-in-out infinite; }
+.ny-strip { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; gap:8px; padding:7px 16px; background:linear-gradient(135deg,#7fe0db,#55cccd); color:#07464f; font-size:12px; font-weight:600; text-align:center; }
+.ny-strip>span:not(.ny-sky) { position:relative; min-width:0; }
+.ny-strip-goat { position:relative; width:28px; flex:none; }
+@media (prefers-reduced-motion:reduce) { .ny-sky svg { animation:none; opacity:.55; } .ny-goat { animation:none; } }
+
 /* "New!" badge with twinkling stars (customer booking page service cards). */
 @keyframes new-twinkle { 0%,100% { opacity:.3; transform:scale(.7) rotate(0deg); } 50% { opacity:1; transform:scale(1.2) rotate(20deg); } }
 @keyframes new-pop { 0%,100% { transform:scale(1); } 50% { transform:scale(1.07); } }

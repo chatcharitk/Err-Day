@@ -102,7 +102,7 @@ export default function HairFortune({ userId, lang, fortune, onBook }: {
   }
 
   return (
-    <section className={`${css.page}${season === "christmas" ? ` ${css.christmas}` : ""}`} ref={top}>
+    <section className={`${css.page}${season === "christmas" ? ` ${css.christmas}` : season === "newyear" ? ` ${css.newyear}` : ""}`} ref={top}>
       <header className={css.head}>
         <h1>{t.title}</h1>
         <p>{t.intro}</p>
@@ -118,7 +118,7 @@ export default function HairFortune({ userId, lang, fortune, onBook }: {
                 style={{ "--i": i - 2, "--d": Math.abs(i - 2) } as CSSProperties}
                 className={`${css.back}${pending?.id === f.id ? ` ${css.chosen}` : ""}`}
                 onClick={() => { setLine(0); setPending({ id: f.id, day: today }); }}>
-                <CatFace santa={season === "christmas"} />
+                <CatFace hat={season === "christmas" ? "santa" : season === "newyear" ? "party" : null} />
               </button>
             ))}
           </div>
@@ -177,12 +177,13 @@ export default function HairFortune({ userId, lang, fortune, onBook }: {
   );
 }
 
-function CatFace({ santa }: { santa: boolean }) {
+function CatFace({ hat }: { hat: "santa" | "party" | null }) {
   return (
     <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M9 22 10 8l9 6a20 20 0 0 1 10 0l9-6 1 14c1 11-6 18-15 18S8 33 9 22Z" />
       <path d="M16 25c1.5-2 4-2 5.5 0M26.5 25c1.5-2 4-2 5.5 0M22.5 30h3L24 32l-1.5-2ZM24 32c-1 2-3 2-4 1M24 32c1 2 3 2 4 1M5 27l6 1M5 33l6-1M43 27l-6 1M43 33l-6-1" />
-      {santa && <g stroke="none"><path d="M13 13C15 3 27-3 38 3c3 2 4 5 4 8l-5-2-2 4z" fill="#d8404b" /><rect x="11" y="10" width="26" height="6" rx="3" fill="#fff" /><circle cx="42" cy="12" r="3.4" fill="#fff" /></g>}
+      {hat === "party" && <g stroke="none"><path d="M24-5 33 13H15z" fill="#e8505b" /><path d="m20.5 2 9.5 5M17.5 8l8 5" stroke="#ffd97a" strokeWidth="2" /><circle cx="24" cy="-5" r="3.2" fill="#ffd97a" /></g>}
+      {hat === "santa" && <g stroke="none"><path d="M13 13C15 3 27-3 38 3c3 2 4 5 4 8l-5-2-2 4z" fill="#d8404b" /><rect x="11" y="10" width="26" height="6" rx="3" fill="#fff" /><circle cx="42" cy="12" r="3.4" fill="#fff" /></g>}
     </svg>
   );
 }

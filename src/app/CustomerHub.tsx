@@ -14,6 +14,7 @@ import { tarotImagePath } from "@/lib/seasonal-theme";
 import { useHairFortune } from "@/hooks/useHairFortune";
 import BrandLogo from "@/components/BrandLogo";
 import { ChristmasTree, FairyLights, Snow } from "@/components/ChristmasDecor";
+import { Fireworks, Goat } from "@/components/NewYearDecor";
 import { Cobweb, HalloweenBats, Pumpkin } from "@/components/HalloweenDecor";
 import { VOTE_EVENT, candidateInitial, votePhaseAt } from "@/lib/staff-vote";
 import CouponWallet from "@/components/CouponWallet";
@@ -113,6 +114,7 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
   const season = useSeasonalTheme();
   const halloween = season === "halloween";
   const christmas = season === "christmas";
+  const newYear = season === "newyear";
   const hubClass = `customer-hub${season ? ` theme-${season}` : ""}`;
   const [openedAt] = useState(() => Date.now());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -267,7 +269,7 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
   if (!liff.ready) return <div className="hub-loading"><span /><p>{u.preparing}</p></div>;
   if (!liff.isLoggedIn || !liff.profile) return (
     <main className={`${hubClass} hub-login`}>
-      <header className="hub-header">{halloween && <HalloweenBats />}{christmas && <Snow />}<BrandLogo light className="hub-logo" /><LangSwitcher /></header>
+      <header className="hub-header">{halloween && <HalloweenBats />}{christmas && <Snow />}{newYear && <Fireworks scene="header" />}<BrandLogo light className="hub-logo" /><LangSwitcher /></header>
       <section>
         <span className="login-mark">LINE</span>
         <p>{u.loginIntro}</p>
@@ -290,6 +292,7 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
       <header className="hub-header">
         {halloween && <HalloweenBats />}
         {christmas && <Snow />}
+        {newYear && <Fireworks scene="header" />}
         <BrandLogo light className="hub-logo" />
         <div className="hub-profile">
           <LangSwitcher />
@@ -302,7 +305,8 @@ export default function CustomerHub({ branches }: { branches: Branch[] }) {
           <section className="welcome">
             {halloween && <><Cobweb className="hw-cobweb" /><Pumpkin className="hw-pumpkin" /></>}
             {christmas && <><Snow /><FairyLights /><ChristmasTree className="xm-tree" /></>}
-            <div className="welcome-copy"><p>{halloween ? "HALLOWEEN MONTH" : christmas ? "HAPPY HOLIDAYS" : "WELCOME BACK"}</p><h1>{u.hello} {displayName}</h1>{customer?.phone && <span>{customer.phone}</span>}</div>
+            {newYear && <><Fireworks scene="welcome" /><Goat className="ny-goat" /></>}
+            <div className="welcome-copy"><p>{halloween ? "HALLOWEEN MONTH" : christmas ? "HAPPY HOLIDAYS" : newYear ? "HAPPY NEW YEAR 2027" : "WELCOME BACK"}</p><h1>{u.hello} {displayName}</h1>{customer?.phone && <span>{customer.phone}</span>}</div>
             {liff.profile.pictureUrl ? <Image src={liff.profile.pictureUrl} alt="" width={64} height={64} className="hub-avatar welcome-avatar" unoptimized /> : <span className="hub-avatar hub-initial welcome-avatar">{displayName[0]}</span>}
           </section>
           <div className="welcome-wave" />
