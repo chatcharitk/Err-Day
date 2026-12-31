@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from "react";
+import { Fragment, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { StaffPayoutRow } from "@/lib/payroll";
@@ -9,6 +9,7 @@ import SettingsTab, {
   type ServiceCfg,
   type AddonCfg,
 } from "./PayrollSettings";
+import CommissionEditor from "@/components/CommissionEditor";
 import FinanceHistory from "@/components/FinanceHistory";
 import { buildAllBranchesSummary, buildDailySummary } from "@/lib/payroll-summary";
 import css from "@/components/Finance.module.css";
@@ -25,6 +26,8 @@ interface Props {
   rows: StaffPayoutRow[];
   /** The day's rows for every branch, for the all-branches report. */
   branchRows: { branchId: string; name: string; rows: StaffPayoutRow[] }[];
+  /** Finished work today whose commission has no stylist yet. */
+  unassigned: { id: string; time: string; customer: string; amountSatang: number }[];
   staffConfig: StaffCfg[];
   services: ServiceCfg[];
   addons: AddonCfg[];
@@ -90,6 +93,7 @@ export default function PayrollView(props: Props) {
   } = props;
   const [tab, setTab] = useState("daily");
   const [staffId, setStaffId] = useState(rows[0]?.staffId ?? "");
+  const [assigning, setAssigning] = useState<string | null>(null);
   const selected = rows.find((r) => r.staffId === staffId) ?? rows[0];
   const branchName = branches.find((b) => b.id === activeBranchId)?.name ?? "";
   const summaryText = useMemo(
@@ -170,6 +174,20 @@ export default function PayrollView(props: Props) {
           }}
           one={{ text: summaryText, pending: pendingIn(rows).length ? [pendingIn(rows).join(", ")] : [] }}
         />
+      )}
+      {tab === "daily" && props.unassigned.length > 0 && (
+        <div className={css.warning}>
+          <b>งานที่ค่าคอมยังไม่มีเจ้าของ</b>
+          {props.unassigned.map((b) => (
+            <p key={b.id}>
+              {b.time} {b.customer} · {money(b.amountSatang)}{" "}
+              <button type="button" aria-expanded={assigning === b.id} onClick={() => setAssigning(assigning === b.id ? null : b.id)}>
+                {assigning === b.id ? "ปิด" : "เลือกช่าง"}
+              </button>
+            </p>
+          ))}
+          {assigning && <CommissionEditor key={assigning} bookingId={assigning} onSaved={() => router.refresh()} />}
+        </div>
       )}
       {tab === "daily" && (
         <div className={css.layout}>
@@ -336,6 +354,7 @@ function DailyReview({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reopen, setReopen] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [reopenReason, setReopenReason] = useState("");
   const paid = r.status === "PAID";
   const start = clockIn ? `${date}T${clockIn}:00+07:00` : null;
@@ -533,7 +552,8 @@ function DailyReview({
           </thead>
           <tbody>
             {r.bookings.map((b) => (
-              <tr key={b.id}>
+              <Fragment key={b.id}>
+              <tr>
                 <td>
                   {b.time}
                   <br />
@@ -552,7 +572,7 @@ function DailyReview({
                       ? "ยกเลิก"
                       : "ยังไม่เสร็จ"}
                   <p className={css.muted}>
-                    {b.primary ? b.source : "ผู้ช่วย — ไม่คิดค่ามือ"}
+                    {b.primary || b.commissionSatang > 0 ? b.source : "ผู้ช่วย — ไม่คิดค่ามือ"}
                   </p>
                 </td>
                 <td>
@@ -560,8 +580,15 @@ function DailyReview({
                   {b.tipSatang > 0 && (
                     <p className={css.muted}>ทิป {money(b.tipSatang)}</p>
                   )}
+                  {!b.id.includes(":") && b.status === "COMPLETED" && (
+                    <p><button type="button" aria-expanded={editing === b.id} onClick={() => setEditing(editing === b.id ? null : b.id)}>{editing === b.id ? "ปิด" : "แก้ / แบ่ง"}</button></p>
+                  )}
                 </td>
               </tr>
+              {editing === b.id && (
+                <tr><td colSpan={3}><CommissionEditor bookingId={b.id} onSaved={() => router.refresh()} /></td></tr>
+              )}
+              </Fragment>
             ))}
             {!r.bookings.length && (
               <tr>

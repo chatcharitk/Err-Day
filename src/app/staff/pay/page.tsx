@@ -140,7 +140,7 @@ export default async function StaffPayPage({ searchParams }: { searchParams: Pro
                                 <span className="font-medium">{j.time}</span> {j.customer}
                                 <span className="block" style={{ color: MUTED }}>
                                   {j.service}{j.addons ? ` + ${j.addons}` : ""}
-                                  {!j.primary && " · ผู้ช่วย (ไม่คิดค่ามือ)"}
+                                  {!j.primary && (j.commissionSatang > 0 ? " · แบ่งค่าคอม" : " · ผู้ช่วย (ไม่คิดค่ามือ)")}
                                   {j.status !== "COMPLETED" && ` · ${STATUS_TH[j.status] ?? j.status}`}
                                 </span>
                               </td>

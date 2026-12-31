@@ -1,6 +1,7 @@
 import { servicesOfferedWhere } from "@/lib/addon-availability";
 import { addonsOfferedWhere } from "@/lib/addon-availability";
 import { prisma } from "@/lib/prisma";
+import { tillCommission } from "@/lib/commission";
 import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCachedBranchStaff } from "@/lib/branches-cache";
 import { defaultBranchId } from "@/lib/utils";
@@ -29,6 +30,8 @@ export default async function PosPage({
     serviceName: string;
     totalPrice: number;
     couponCode: string | null;
+    staffId: string | null;
+    commission: { handSetSatang: number | null };
   } | null = null;
 
   if (bookingId) {
@@ -45,6 +48,8 @@ export default async function PosPage({
         serviceName: b.service.nameTh || b.service.name,
         totalPrice: b.totalPrice,
         couponCode: b.couponCampaign?.code ?? null,
+        staffId: b.staffId,
+        commission: await tillCommission(b.id),
       };
     }
   }

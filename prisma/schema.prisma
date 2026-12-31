@@ -148,6 +148,7 @@ model Staff {
   bookings       Booking[]
   bookingStaff   BookingStaff[]
   cheers         BookingCheer[]
+  commissionShares CommissionShare[]
   branch         Branch         @relation(fields: [branchId], references: [id])
   shifts         StaffShift[]
   dailyPayouts   StaffDailyPayout[]
@@ -497,6 +498,7 @@ model Booking {
   /// row in place (voided, not deleted) alongside its replacement.
   receipts          Receipt[]
   cheers            BookingCheer[]
+  commissionLines   CommissionLine[]
   couponRedemptions CouponRedemption[]
   /// Coupon campaign this booking holds a slot of (booked online with its code,
   /// or the coupon was used on this sale). Counts toward the campaign's daily
@@ -1071,6 +1073,42 @@ model BookingCheer {
   service      Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
 
   @@index([bookingId])
+  @@index([staffId])
+}
+
+/// One piece of work on a bill that earns ค่าคอม (a colour, a haircut, a typed-in
+/// perm…). A booking with lines is paid from them; one without falls back to
+/// Booking.commissionSatang, which always mirrors the lines' total.
+model CommissionLine {
+  id           String   @id @default(cuid())
+  bookingId    String
+  label        String
+  serviceId    String?
+  addonId      String?
+  /// Price before discounts, all units (satang). Discounts never lower commission.
+  priceSatang  Int      @default(0)
+  quantity     Int      @default(1)
+  amountSatang Int
+  /// RATE (service/add-on rate) | PERCENT (24% of a typed-in line) | MANUAL (edited by hand)
+  basis        String
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  /// Empty = all of it to the booking's own stylist, whoever that is now.
+  shares       CommissionShare[]
+
+  @@index([bookingId])
+}
+
+model CommissionShare {
+  id           String         @id @default(cuid())
+  lineId       String
+  staffId      String
+  amountSatang Int
+  line         CommissionLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  staff        Staff          @relation(fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@unique([lineId, staffId])
   @@index([staffId])
 }
 

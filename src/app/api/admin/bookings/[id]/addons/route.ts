@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
+import { withCommission } from "@/lib/commission";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -25,7 +26,7 @@ export async function POST(request: Request, { params }: Params) {
     if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     if (!addon)   return NextResponse.json({ error: "Addon not found" },   { status: 404 });
 
-    const [, updated] = await prisma.$transaction([
+    const { result: [, updated] } = await withCommission(bookingId, () => prisma.$transaction([
       prisma.bookingAddon.create({
         data: { bookingId, addonId, price: addon.price },
       }),
@@ -34,7 +35,7 @@ export async function POST(request: Request, { params }: Params) {
         data:  { totalPrice: { increment: addon.price } },
         include: { addons: { include: { addon: true } } },
       }),
-    ]);
+    ]));
 
     return NextResponse.json(updated);
   } catch (e) {

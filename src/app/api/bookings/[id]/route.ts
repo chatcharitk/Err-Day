@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { SALE_ONLY_SKUS } from "@/lib/capacity";
 import { sendBookingConfirmed, sendBookingTimeChanged, sendBookingCancelled, sendGroupBookingNotice } from "@/lib/notifications";
 import { issueReceiptForBooking } from "@/lib/receipts";
+import { withCommission } from "@/lib/commission";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const _gate = await requireAdmin().catch((e: unknown) => e as Response);
@@ -92,7 +93,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
     }
 
-    const booking = await prisma.booking.update({
+    // An old editor tab sends the commission back unchanged with every save; only
+    // a different figure is a decision, and it replaces the per-service lines.
+    const typed = commissionSatang === undefined || commissionSatang === null ? commissionSatang : Math.round(Number(commissionSatang));
+    const newCommission = typed !== undefined
+      && typed !== (await prisma.booking.findUnique({ where: { id }, select: { commissionSatang: true } }))?.commissionSatang;
+    if (newCommission) await prisma.commissionLine.deleteMany({ where: { bookingId: id } });
+
+    const update = () => prisma.booking.update({
       where: { id },
       data: {
         ...(status         !== undefined ? { status }                                : {}),
@@ -102,11 +110,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         ...(startTime      !== undefined ? { startTime }                             : {}),
         ...(endTime        !== undefined ? { endTime }                               : {}),
         ...(totalPrice     !== undefined ? { totalPrice: Number(totalPrice) }        : {}),
-        ...(commissionSatang !== undefined
-          ? { commissionSatang: commissionSatang === null
-              ? null
-              : Math.max(0, Math.round(Number(commissionSatang))) }
-          : {}),
+        ...(newCommission ? { commissionSatang: typed } : {}),
         ...(tipSatang      !== undefined ? { tipSatang: Math.round(Number(tipSatang)) } : {}),
         ...(serviceId      !== undefined ? { serviceId }                             : {}),
         ...(date           !== undefined ? { date: new Date(date + "T12:00:00") }   : {}),
@@ -130,6 +134,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       },
       include: { branch: true, service: true, staff: true, customer: true },
     });
+    // Changing the service changes what it earns (ค่าคอม follows, see lib/commission).
+    const { result: booking, kept: commissionKept } = serviceId !== undefined && !newCommission
+      ? await withCommission(id, update)
+      : { result: await update(), kept: null };
 
     // Payment just recorded (null → set) through any admin path — slip confirm,
     // receipt/slip upload, explicit mark-paid. Awaited rather than fired off:
@@ -166,7 +174,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         .catch(e => console.error("[notify] group time changed failed", e)));
     }
 
-    return NextResponse.json(booking);
+    return NextResponse.json({ ...booking, commissionKept });
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: "Failed to update booking" }, { status: 500 });

@@ -2,6 +2,8 @@ import { createHash } from "crypto";
 import { isDeepStrictEqual } from "node:util";
 import { prisma } from "@/lib/prisma";
 import type { Prisma, Staff } from "@/generated/prisma/client";
+import { lineEarnings } from "@/lib/commission-rules";
+import { COMMISSION_LINES } from "@/lib/commission";
 import { validDay, workMinutes, countedTimes, shiftWindowOf, autoOtHours, type CountedTimes } from "@/lib/finance-math";
 
 type DB = Prisma.TransactionClient;
@@ -146,6 +148,26 @@ export function ownCommissionSatang(
   return Math.max(0, base - cheer);
 }
 
+type PaidBooking = Parameters<typeof ownCommissionSatang>[0] & {
+  staffId: string | null;
+  commissionLines: { label: string; amountSatang: number; shares: { staffId: string; amountSatang: number }[] }[];
+};
+/** Who has a part in a booking's pay: its stylist, its helpers, or anyone sharing its commission. */
+export const worksOn = (b: { staffId: string | null; extraStaff: { staffId: string }[]; commissionLines: PaidBooking["commissionLines"] }, staffId: string) =>
+  b.staffId === staffId || b.extraStaff.some((e) => e.staffId === staffId) || b.commissionLines.some((l) => l.shares.some((s) => s.staffId === staffId));
+
+/**
+ * What one person earns in ค่าคอม from a finished booking. A bill split into
+ * lines (lib/commission) pays each line to whoever did it; an older booking
+ * pays its single amount to the main stylist.
+ */
+export function commissionFor(b: PaidBooking, staffId: string, legacySource: string): { amountSatang: number; source: string } {
+  const primary = b.staffId === staffId;
+  if (!b.commissionLines.length) return { amountSatang: primary ? ownCommissionSatang(b) : 0, source: legacySource };
+  const { amountSatang, parts } = lineEarnings(b.commissionLines, staffId, primary);
+  return { amountSatang, source: parts.join(" · ") || "ค่าคอมแยกตามบริการ" };
+}
+
 /** Payroll source label of a ค่าเชียร์ line — excluded from job counts. */
 export const CHEER_SOURCE = "ค่าเชียร์";
 
@@ -198,6 +220,7 @@ export async function computeBranchDailyPayout(
           },
           { bookings: { some: { branchId, date: { gte: start, lte: end } } } },
           { cheers: { some: { booking: { branchId, date: { gte: start, lte: end } } } } },
+          { commissionShares: { some: { line: { booking: { branchId, date: { gte: start, lte: end } } } } } },
           {
             bookingStaff: {
               some: { booking: { branchId, date: { gte: start, lte: end } } },
@@ -215,6 +238,7 @@ export async function computeBranchDailyPayout(
         addons: { include: { addon: true } },
         extraStaff: true,
         cheers: CHEERS_INCLUDE,
+        commissionLines: COMMISSION_LINES,
       },
       orderBy: [{ startTime: "asc" }, { id: "asc" }],
     }),
@@ -270,12 +294,10 @@ export async function computeBranchDailyPayout(
     const att = attendance.find((a) => a.staffId === s.id);
     const openIn = att ? undefined : punches.find((p) => p.staffId === s.id);
     const details: PayrollBooking[] = bookings
-      .filter(
-        (b) =>
-          b.staffId === s.id || b.extraStaff.some((e) => e.staffId === s.id),
-      )
+      .filter((b) => worksOn(b, s.id))
       .map((b): PayrollBooking => {
         const primary = b.staffId === s.id;
+        const pay = commissionFor(b, s.id, b.commissionSatang == null ? "เรตบริการเดิม" : "ค่ามือที่บันทึกในบุ๊กกิ้ง");
         return {
           id: b.id,
           time: `${b.startTime}–${b.endTime}`,
@@ -287,14 +309,9 @@ export async function computeBranchDailyPayout(
           status: b.status,
           primary,
           commissionSatang:
-            b.status === "COMPLETED" && primary
-              ? ownCommissionSatang(b)
-              : 0,
+            b.status === "COMPLETED" ? pay.amountSatang : 0,
           tipSatang: b.status === "COMPLETED" && primary ? b.tipSatang : 0,
-          source:
-            b.commissionSatang == null
-              ? "เรตบริการเดิม"
-              : "ค่ามือที่บันทึกในบุ๊กกิ้ง",
+          source: pay.source,
         };
       })
       .concat(cheerLines(bookings, s.id));

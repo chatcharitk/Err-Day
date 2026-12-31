@@ -7,6 +7,7 @@ import { isPackageSku, activatePackage, holdPackagePrepaid, HOLDABLE_SKUS, redee
 import { sendMembershipActivated, sendPackageActivated, sendStaffMembershipAlert } from "@/lib/notifications";
 import { issueReceiptForBooking, receiptUrl, type ReceiptLineInput } from "@/lib/receipts";
 import { couponStatus } from "@/lib/coupons";
+import { recordSaleCommission } from "@/lib/commission";
 import { quoteCoupon, couponValueLabel, APP_USE_WINDOW_MS } from "@/lib/coupon-rules";
 import { VOUCHER_SKUS } from "@/lib/voucher-skus";
 import { campaignDayCounts } from "@/lib/coupon-booking";
@@ -48,8 +49,12 @@ interface SaleItem {
   /** Units sold on this line. Optional — older clients repeat the line instead. */
   qty?:             number;
   branchServiceId?: string; // for service items, the BranchService row id
+  /** ServiceAddon.id for add-on lines (older tills leave it out). */
+  addonId?: string;
   /** When set, this item was redeemed against an active package and was free. */
   redeemPackageId?: string;
+  /** Typed in by hand at the till (earns 24% commission). */
+  custom?:          boolean;
   /** Coupon discount line. Its price is recomputed here, never trusted. */
   couponId?:        string;
   /** "ซื้อไว้ใช้ภายหลัง": paid now, becomes a prepaid ticket instead of a visit.
@@ -205,7 +210,9 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { branchId, customerName, customerPhone, items, notes, fromBookingId, holdMembership, holdPackage, paymentMethod, cheers } = body as {
+    const { branchId, customerName, customerPhone, items, notes, fromBookingId, holdMembership, holdPackage, paymentMethod, cheers, commission } = body as {
+      /** ค่าคอม picks: who did which row (see SaleCommission). */
+      commission?: unknown;
       /** ค่าเชียร์ picks: [{ branchServiceId, staffId, qty }]. */
       cheers?: unknown;
       branchId:       string;
@@ -453,6 +460,7 @@ export async function POST(request: Request) {
 
       await recordCoupon(booking.id);
       await recordCheers(booking.id, cheers);
+      await recordSaleCommission(booking.id, items, commission);
       const receipt = await attachReceipt(booking.id, {
         items:           receiptLines,
         paymentMethod:   payMethod,
@@ -580,6 +588,7 @@ export async function POST(request: Request) {
 
     await recordCoupon(booking.id);
     await recordCheers(booking.id, cheers);
+    await recordSaleCommission(booking.id, items, commission);
     const receipt = await attachReceipt(booking.id, {
       items:           receiptLines,
       paymentMethod:   payMethod,

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { BRANCH_ORDER } from "@/lib/branch-order";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { getCachedBranches } from "@/lib/branches-cache";
+import { unassignedCommission } from "@/lib/commission";
 import { computeBranchDailyPayout, bangkokTodayStr } from "@/lib/payroll";
 import PayrollView from "./PayrollView";
 
@@ -25,7 +26,8 @@ export default async function PayrollPage({
     : (branches[0]?.id ?? "");
   const activeDate = date || bangkokTodayStr();
 
-  const [branchRows, staffConfig, services, addons] = await Promise.all([
+  const [unassigned, branchRows, staffConfig, services, addons] = await Promise.all([
+    unassignedCommission(activeBranchId, activeDate),
     // Every branch, not just the one on screen: the daily report can be copied for all of them at once.
     Promise.all(branches.map(async b => ({ branchId: b.id, name: b.name, rows: await computeBranchDailyPayout(b.id, activeDate) }))),
     prisma.staff.findMany({
@@ -54,6 +56,7 @@ export default async function PayrollPage({
       todayStr={bangkokTodayStr()}
       rows={rows}
       branchRows={branchRows}
+      unassigned={unassigned}
       staffConfig={staffConfig.map(s => ({
         id: s.id, name: s.name, branchId: s.branchId,
         payType: s.payType, baseSatang: s.baseSatang, payCadence: s.payCadence,

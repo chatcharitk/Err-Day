@@ -2,6 +2,7 @@
 
 import { HeldMembershipCheck } from "@/components/admin/HeldMembershipBanner";
 import CheerPicker, { cheersPayload, type CheerLine } from "@/components/CheerPicker";
+import CommissionPicker, { commissionPayload, commissionRows, NO_PICKS, type CommissionPicks } from "@/components/CommissionPicker";
 import DiscountAmountInput from "@/components/DiscountAmountInput";
 import CouponPicker, { couponDiscount, couponSaleLine, type PosCoupon } from "@/components/CouponPicker";
 import type { CouponLine } from "@/lib/coupon-rules";
@@ -28,6 +29,8 @@ interface SlimService {
   memberDiscountPercent: number;
   /** ค่าเชียร์ per unit (satang); 0 = none. */
   cheerSatang?: number;
+  /** ค่าคอม per unit (satang); 0 = none. */
+  commissionSatang?: number;
 }
 
 interface BS {
@@ -42,6 +45,7 @@ interface BS {
 
 interface ServiceAddon {
   id:     string;
+  commissionSatang?: number;
   nameTh: string;
   price:  number;
 }
@@ -92,6 +96,8 @@ interface PrefillBooking {
   addons:      { addonId: string; name: string; price: number }[];
   /** Booked with this coupon code — the coupon is applied below, not as a manual discount. */
   couponCode?: string | null;
+  staffId?: string | null;
+  commission?: { handSetSatang: number | null };
 }
 
 interface Props {
@@ -139,6 +145,7 @@ function getServicePrices(bs: BS, isMember: boolean) {
 export default function MobilePos({ branches, activeBranchId, branchServices, addons, prefillBooking, initialActivePackages, staff = [] }: Props) {
   const router = useRouter();
   const [cheerBy, setCheerBy] = useState<Record<string, string>>({});
+  const [commissionBy, setCommissionBy] = useState<CommissionPicks>(NO_PICKS);
   const [coupon, setCoupon] = useState<PosCoupon | null>(null);
   const [customer, setCustomer] = useState<CustomerValue>(() => {
     if (prefillBooking) {
@@ -488,6 +495,8 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
     return s + raw - disc;
   }, 0);
   const discountSatang = Math.min(subtotal, Math.round(discountBaht * 100));
+  // Cart rows that earn ค่าคอม, and who did each.
+  const commissionLines = commissionRows(cart, branchServices, addons);
   // Cart lines whose service pays ค่าเชียร์ (Davines Spa, PJOLI…).
   const cheerLines: CheerLine[] = cart.flatMap(i => {
     // Cheer for a prepaid ticket was earned when it was sold, not when it's used.
@@ -565,8 +574,10 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
           price:           i.price,
           qty:             i.qty,
           branchServiceId: isService ? i.id.split("__")[0] : undefined,
+          ...(i.id.startsWith("addon-") ? { addonId: i.id.slice("addon-".length) } : {}),
           redeemPackageId: i.redeemPackageId,
           ...(i.prepaid ? { prepaid: i.prepaid } : {}),
+          ...(i.isCustom && !i.id.startsWith("prefill-") ? { custom: true } : {}),
         };
       });
       // Per-item discounts as negative line items
@@ -592,6 +603,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
           items: [...items, ...couponItems],
           paymentMethod,
           cheers: cheersPayload(cheerLines, cheerBy),
+          commission: commissionPayload(commissionLines, commissionBy),
           ...(fromBookingId ? { fromBookingId } : {}),
           ...(cartHasMembership && holdMembership ? { holdMembership: true } : {}),
           ...(cartHasHoldable && holdMembership ? { holdPackage: true } : {}),
@@ -1029,6 +1041,10 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
                   })}
                 </ul>
               )}
+              <div className="mt-3">
+                <CommissionPicker lines={commissionLines} staff={staff} primaryStaffId={prefillBooking?.staffId ?? null}
+                  handSetSatang={prefillBooking?.commission?.handSetSatang ?? null} value={commissionBy} onChange={setCommissionBy} />
+              </div>
             </div>
 
             <div className="px-5 py-4" style={{ borderTop: `1px solid ${BORDER}` }}>

@@ -12,6 +12,7 @@ import {
   type BookingItem, type StaffItem, type ServiceOption,
 } from "./_shared";
 import BookingSlips from "@/components/admin/BookingSlips";
+import CommissionEditor, { askCommission } from "@/components/CommissionEditor";
 import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch";
 import { resolveServicePrice } from "@/lib/promotions";
 
@@ -42,9 +43,7 @@ export default function EditModal({
   const [startTime,       setStartTime]       = useState(booking.startTime);
   const [endTime,         setEndTime]         = useState(booking.endTime);
   const [price,           setPrice]           = useState(booking.totalPrice);
-  const [commissionBaht,  setCommissionBaht]  = useState(
-    booking.commissionSatang == null ? "" : String(booking.commissionSatang / 100),
-  );
+  const [commissionDirty, setCommissionDirty] = useState(false);
   const [tipBaht,         setTipBaht]         = useState(
     booking.tipSatang ? String(booking.tipSatang / 100) : "",
   );
@@ -211,17 +210,13 @@ export default function EditModal({
   }
 
   async function save() {
-    if (commissionBaht !== "" && (!Number.isFinite(Number(commissionBaht)) || Number(commissionBaht) < 0)) {
-      setStatusError("กรุณากรอกค่าคอมเป็นจำนวนตั้งแต่ 0 ขึ้นไป");
-      return;
-    }
     if (tipBaht !== "" && (!Number.isFinite(Number(tipBaht)) || Number(tipBaht) < 0)) {
       setStatusError("กรุณากรอกค่าทิปเป็นจำนวนตั้งแต่ 0 ขึ้นไป");
       return;
     }
     setSaving(true);
     const selectedSvc = services.find(s => s.id === bsId);
-    await fetch(`/api/bookings/${booking.id}`, {
+    const res = await fetch(`/api/bookings/${booking.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -230,7 +225,6 @@ export default function EditModal({
         startTime,
         endTime,
         totalPrice: price,
-        commissionSatang: commissionBaht === "" ? null : Math.round(Number(commissionBaht) * 100),
         tipSatang: tipBaht === "" ? 0 : Math.round(Number(tipBaht) * 100),
         staffId: selectedStaff || null,
         extraStaffIds,
@@ -240,6 +234,7 @@ export default function EditModal({
         branchId: selectedBranch !== branchId ? selectedBranch : undefined,
       }),
     });
+    await askCommission(booking.id, (await res.json().catch(() => null))?.commissionKept);
     setSaving(false);
     onSaved();
     onClose();
@@ -308,18 +303,8 @@ export default function EditModal({
               {STATUS_LABEL[currentStatus] ?? currentStatus}
             </span>
           </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">ค่าคอม / ค่ามือ (บาท)</label>
-            <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2">
-              <span className="text-sm text-gray-400">฿</span>
-              <input type="number" min={0} step="0.01" value={commissionBaht}
-                onChange={e => setCommissionBaht(e.target.value)}
-                placeholder="ใช้ค่ามือที่ตั้งไว้"
-                className="flex-1 text-sm outline-none bg-transparent min-w-0" />
-            </div>
-            <p className="text-[11px] text-gray-400 mt-1">
-              เว้นว่างเพื่อใช้ค่ามือของบริการ — กรอกเมื่อต้องการกำหนดค่าคอมเอง จะใช้คำนวณเมื่อคิวเสร็จสิ้น
-            </p>
+          <div className="border border-gray-200 rounded-lg px-3 py-3">
+            <CommissionEditor bookingId={booking.id} onSaved={onSaved} onDirty={setCommissionDirty} />
           </div>
           <div>
             <label className="text-xs text-gray-500 block mb-1">ค่าทิป (บาท)</label>
@@ -489,15 +474,18 @@ export default function EditModal({
               placeholder="ข้อความภายในสำหรับทีม..." />
           </div>
         </div>
+        {commissionDirty && (
+          <p className="px-5 pb-2 text-xs flex-shrink-0" style={{ color: "#B45309" }}>แก้ค่าคอมไว้แต่ยังไม่ได้บันทึก กด “บันทึกค่าคอม” ก่อน</p>
+        )}
         <div className="flex gap-2 px-5 pb-5 flex-shrink-0">
           {!checkedOut && (
             <button onClick={() => router.push(`/admin/pos?bookingId=${booking.id}&branchId=${branchId}`)}
-              disabled={saving}
+              disabled={saving || commissionDirty}
               className="flex-1 py-2.5 rounded-xl bg-green-600 text-white font-semibold text-sm hover:bg-green-700 disabled:opacity-50">
               💳 เช็คเอาท์
             </button>
           )}
-          <button onClick={save} disabled={saving}
+          <button onClick={save} disabled={saving || commissionDirty}
             className="flex-1 py-2.5 rounded-xl bg-[#8B1D24] text-white font-semibold text-sm hover:bg-[#7a1820] disabled:opacity-50">
             {saving ? "กำลังบันทึก..." : "บันทึก"}
           </button>

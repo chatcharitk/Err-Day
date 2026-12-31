@@ -18,6 +18,7 @@ import CustomerSearch, { type CustomerValue } from "@/components/CustomerSearch"
 import { resolveServicePrice } from "@/lib/promotions";
 import { customerLabel } from "@/lib/customer-name";
 import type { BookingCoupon } from "@/components/CouponBadge";
+import CommissionEditor, { askCommission } from "@/components/CommissionEditor";
 import BookingCouponControl from "@/components/admin/BookingCouponControl";
 
 const PRIMARY = "#8B1D24";
@@ -153,10 +154,6 @@ export default function BookingDetail({ booking: initial, branchServices, branch
   const [savingNotes, setSavingNotes] = useState(false);
   const [discountBaht, setDiscountBaht] = useState(0);
   const [savingDiscount, setSavingDiscount] = useState(false);
-  const [commissionBaht, setCommissionBaht] = useState(
-    initial.commissionSatang == null ? "" : String(initial.commissionSatang / 100),
-  );
-  const [savingCommission, setSavingCommission] = useState(false);
   const [tipBaht, setTipBaht] = useState(
     initial.tipSatang ? String(initial.tipSatang / 100) : "",
   );
@@ -166,6 +163,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
   const isClosed = b.status === "COMPLETED" || b.status === "CANCELLED" || b.status === "NO_SHOW";
 
   /** Patch a booking field via the existing PATCH /api/bookings/[id] route. */
+  const [commissionTick, setCommissionTick] = useState(0);
   const patch = async (data: Record<string, unknown>) => {
     setBusy(true); setErr("");
     try {
@@ -244,18 +242,6 @@ export default function BookingDetail({ booking: initial, branchServices, branch
     }
   };
 
-  const saveCommission = async () => {
-    const satang = commissionBaht === "" ? null : Math.round(Number(commissionBaht) * 100);
-    if (satang !== null && (!Number.isFinite(satang) || satang < 0)) {
-      setErr("กรุณากรอกค่าคอมเป็นจำนวนตั้งแต่ 0 ขึ้นไป");
-      return;
-    }
-    setSavingCommission(true);
-    const updated = await patch({ commissionSatang: satang });
-    if (updated) setB((x) => ({ ...x, commissionSatang: satang }));
-    setSavingCommission(false);
-  };
-
   const saveTip = async () => {
     const satang = tipBaht === "" ? 0 : Math.round(Number(tipBaht) * 100);
     if (!Number.isFinite(satang) || satang < 0) {
@@ -301,6 +287,8 @@ export default function BookingDetail({ booking: initial, branchServices, branch
       totalPrice: newTotal,
     }));
     setShowServiceSheet(false);
+    await askCommission(b.id, updated.commissionKept);
+    setCommissionTick(t => t + 1);
   };
 
   // Reassign the booking to a different customer (wrong customer chosen).
@@ -751,32 +739,8 @@ export default function BookingDetail({ booking: initial, branchServices, branch
             </p>
           </div>
         </div>
-        <div className="rounded-xl px-3 py-2 bg-white" style={{ border: `1px solid ${BORDER}` }}>
-          <p className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: MUTED }}>ค่าคอม / ค่ามือ</p>
-          <div className="flex items-center gap-2">
-            <span className="text-sm" style={{ color: MUTED }}>฿</span>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              value={commissionBaht}
-              onChange={e => setCommissionBaht(e.target.value)}
-              placeholder="ใช้ค่ามือที่ตั้งไว้"
-              className="flex-1 min-w-0 text-sm outline-none bg-transparent"
-              style={{ color: TEXT }}
-            />
-            {(commissionBaht === "" ? b.commissionSatang !== null : Math.round(Number(commissionBaht) * 100) !== b.commissionSatang) && (
-              <button
-                onClick={saveCommission}
-                disabled={savingCommission}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
-                style={{ background: PRIMARY }}
-              >
-                {savingCommission ? <Loader2 size={12} className="animate-spin" /> : "บันทึก"}
-              </button>
-            )}
-          </div>
-          <p className="text-[10px] mt-1" style={{ color: MUTED }}>เว้นว่างเพื่อใช้ค่ามือของบริการ — กรอกเมื่อต้องการกำหนดค่าคอมเอง</p>
+        <div className="rounded-xl px-3 py-3 bg-white" style={{ border: `1px solid ${BORDER}` }}>
+          <CommissionEditor bookingId={b.id} reloadKey={`${b.serviceId}:${b.staffId}:${b.addons.length}:${commissionTick}`} />
         </div>
         <div className="rounded-xl px-3 py-2 bg-white mt-2" style={{ border: `1px solid ${BORDER}` }}>
           <p className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: MUTED }}>ค่าทิป</p>

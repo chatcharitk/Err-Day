@@ -7,6 +7,7 @@ import { hasMemberPricingOnDate } from "@/lib/member-pricing";
 import { getPromotionServicePrice } from "@/lib/promotions";
 import { bookingRuleProblem, lockCampaignSlot } from "@/lib/coupon-booking";
 import { quoteCoupon } from "@/lib/coupon-rules";
+import { withCommission } from "@/lib/commission";
 
 const CANCELLATION_CUTOFF_MS = 30 * 60 * 1000;
 
@@ -160,7 +161,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const newTotal = Math.max(0, servicePrice + addonOptions.reduce((sum, addon) => sum + addon.price, 0) - couponOff);
     const nextNotes = notes === undefined ? booking.notes : String(notes).trim().slice(0, 1000) || null;
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const { result: updated } = await withCommission(id, () => prisma.$transaction(async (tx) => {
       if (campaign && moved) {
         const full = await lockCampaignSlot(tx, campaign, { ymd: newDate, customerId: null, excludeBookingId: id });
         if (full) return { couponError: full };
@@ -195,7 +196,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         },
       });
       return result;
-    });
+    }));
     if ("couponError" in updated) return NextResponse.json({ error: updated.couponError }, { status: 409 });
 
     // Refresh the branch group's today-list when the customer moved the slot

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { bookingChanged } from "@/components/admin/RefreshAfterChange";
 import { HeldMembershipCheck } from "@/components/admin/HeldMembershipBanner";
 import CheerPicker, { cheersPayload, type CheerLine } from "@/components/CheerPicker";
+import CommissionPicker, { commissionPayload, commissionRows, NO_PICKS, type CommissionPicks } from "@/components/CommissionPicker";
 import DiscountAmountInput from "@/components/DiscountAmountInput";
 import CouponPicker, { couponDiscount, couponSaleLine, type PosCoupon } from "@/components/CouponPicker";
 import type { CouponLine } from "@/lib/coupon-rules";
@@ -55,6 +56,8 @@ interface PrefillBooking {
   totalPrice: number;
   /** Booked with this coupon code — CouponPicker applies it automatically. */
   couponCode?: string | null;
+  staffId?: string | null;
+  commission?: { handSetSatang: number | null };
 }
 
 interface MemberInfo {
@@ -118,6 +121,7 @@ const CATS_AFTER_ADDONS  = ["PJOLI Treatment", "Davines Spa", "ย้อมผ�
 
 export default function PosTerminal({ branches, activeBranchId, branchServices, addons, prefillBooking, prefillCustomer, addSku, staff = [] }: Props) {
   const [cheerBy, setCheerBy] = useState<Record<string, string>>({});
+  const [commissionBy, setCommissionBy] = useState<CommissionPicks>(NO_PICKS);
   const [coupon, setCoupon] = useState<PosCoupon | null>(null);
   const [cart, setCart] = useState<CartItem[]>(() => {
     if (prefillBooking) {
@@ -302,6 +306,8 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
   );
 
   const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  // Cart rows that earn ค่าคอม, and who did each.
+  const commissionLines = commissionRows(cart, branchServices, addons);
   // Cart lines whose service pays ค่าเชียร์ (Davines Spa, PJOLI…).
   const cheerLines: CheerLine[] = cart.flatMap(i => {
     if (i.redeemPackageId && activePackages.find(p => p.id === i.redeemPackageId)?.sku === PREPAID_SKU) return [];
@@ -462,6 +468,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim() || undefined,
           cheers: cheersPayload(cheerLines, cheerBy),
+          commission: commissionPayload(commissionLines, commissionBy),
           items: [
             // One line per cart row carrying its own qty — the receipt needs
             // "2 x ฿250", not the same line twice.
@@ -478,8 +485,10 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
                 price:           i.price,
                 qty:             i.qty,
                 branchServiceId: isService ? baseId : undefined,
+                ...(baseId.startsWith("addon-") ? { addonId: baseId.slice("addon-".length) } : {}),
                 redeemPackageId: i.redeemPackageId,
                 ...(i.prepaid ? { prepaid: i.prepaid } : {}),
+                ...(i.isCustom && !i.id.startsWith("prefill-") ? { custom: true } : {}),
               };
             }),
             ...(discountSatang > 0 ? [{ name: "ส่วนลด", price: -discountSatang, qty: 1, branchServiceId: undefined, redeemPackageId: undefined }] : []),
@@ -849,6 +858,8 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
               );
             })()}
             <CheerPicker lines={cheerLines} staff={staff} value={cheerBy} onChange={setCheerBy} />
+            <CommissionPicker lines={commissionLines} staff={staff} primaryStaffId={prefillBooking?.staffId ?? null}
+              handSetSatang={prefillBooking?.commission?.handSetSatang ?? null} value={commissionBy} onChange={setCommissionBy} />
             {/* Manual discount */}
             <div className="flex items-center gap-2 mb-3 rounded-xl px-3 py-2" style={{ border: "1px solid #D6BCAE", background: "white" }}>
               <span className="text-xs" style={{ color: "#A08070" }}>ส่วนลด</span>

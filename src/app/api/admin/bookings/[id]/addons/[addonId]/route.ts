@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
+import { withCommission } from "@/lib/commission";
 
 type Params = { params: Promise<{ id: string; addonId: string }> };
 
@@ -19,14 +20,14 @@ export async function DELETE(_req: Request, { params }: Params) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const [, updated] = await prisma.$transaction([
+    const { result: [, updated] } = await withCommission(bookingId, () => prisma.$transaction([
       prisma.bookingAddon.delete({ where: { id: bookingAddonId } }),
       prisma.booking.update({
         where: { id: bookingId },
         data:  { totalPrice: { decrement: ba.price } },
         include: { addons: { include: { addon: true } } },
       }),
-    ]);
+    ]));
 
     return NextResponse.json(updated);
   } catch (e) {

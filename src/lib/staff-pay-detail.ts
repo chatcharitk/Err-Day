@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { bangkokMonthRange, CHEER_SOURCE, holidayPaySatang, otRatePerHourSatang, ownCommissionSatang, type PayrollCalculation } from "@/lib/payroll";
+import { COMMISSION_LINES } from "@/lib/commission";
+import { bangkokMonthRange, CHEER_SOURCE, holidayPaySatang, otRatePerHourSatang, commissionFor, type PayrollCalculation } from "@/lib/payroll";
 
 /**
  * Per-day pay breakdown for the staff portal — every job with its ค่ามือ and
@@ -56,12 +57,13 @@ export async function staffPayDays(staffIds: string[], month: string): Promise<P
       where: {
         date: range,
         status: { notIn: ["CANCELLED"] },
-        OR: [{ staffId: { in: staffIds } }, { extraStaff: { some: { staffId: { in: staffIds } } } }],
+        OR: [{ staffId: { in: staffIds } }, { extraStaff: { some: { staffId: { in: staffIds } } } }, { commissionLines: { some: { shares: { some: { staffId: { in: staffIds } } } } } }],
       },
       select: {
         date: true, startTime: true, endTime: true, status: true, staffId: true, branchId: true,
         commissionSatang: true, tipSatang: true,
         cheers: { select: { amountSatang: true } },
+        commissionLines: COMMISSION_LINES,
         customer: { select: { name: true, nickname: true } },
         service: { select: { name: true, nameTh: true, commissionSatang: true } },
         addons: { select: { addon: { select: { name: true, nameTh: true, commissionSatang: true } } } },
@@ -128,8 +130,9 @@ export async function staffPayDays(staffIds: string[], month: string): Promise<P
     if (snapshotDays.has(date)) continue;
     const d = get(date);
     if (!d.branchIds.includes(b.branchId)) d.branchIds.push(b.branchId);
-    const commission = b.status === "COMPLETED" && primary
-      ? ownCommissionSatang(b)
+    // All of this person's branch rows: a shared line may name any of them.
+    const commission = b.status === "COMPLETED"
+      ? staffIds.reduce((v, id) => v + commissionFor(b, id, "").amountSatang, 0)
       : 0;
     const tip = b.status === "COMPLETED" && primary ? b.tipSatang : 0;
     d.jobs.push({

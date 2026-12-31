@@ -1,6 +1,7 @@
 import { servicesOfferedWhere, serviceOfferedOn } from "@/lib/addon-availability";
 import { addonsOfferedWhere } from "@/lib/addon-availability";
 import { prisma } from "@/lib/prisma";
+import { tillCommission } from "@/lib/commission";
 import { defaultBranchId } from "@/lib/utils";
 import { getCachedBranches, getCachedBranchStaff } from "@/lib/branches-cache";
 import { findActivePackages } from "@/lib/packages";
@@ -32,6 +33,8 @@ export default async function MobilePosPage({
     addons:      { addonId: string; name: string; price: number }[];
     /** Booked with this coupon code — POS applies the coupon at checkout. */
     couponCode:  string | null;
+    staffId:     string | null;
+    commission:  { handSetSatang: number | null };
   } | null = null;
 
   if (bookingId) {
@@ -69,6 +72,8 @@ export default async function MobilePosPage({
           price:   a.price,           // snapshot price already reflects any member discount
         })),
         couponCode:  b.couponCampaign?.code ?? null,
+        staffId:     b.staffId,
+        commission:  await tillCommission(b.id),
       };
     }
   }
@@ -117,6 +122,7 @@ export default async function MobilePosPage({
                 memberPrice:           true,
                 memberDiscountPercent: true,
                 cheerSatang:           true,
+                commissionSatang:      true,
               },
             },
           },
@@ -125,7 +131,7 @@ export default async function MobilePosPage({
       : Promise.resolve([]),
     prisma.serviceAddon.findMany({
       where:  { isActive: true, ...addonsOfferedWhere() },
-      select: { id: true, nameTh: true, price: true },
+      select: { id: true, nameTh: true, price: true, commissionSatang: true },
       orderBy: { price: "asc" },
     }),
   ]);
