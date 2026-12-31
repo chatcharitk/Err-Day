@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileText, Plus, Trash2, Send, RotateCcw, RefreshCw, Save, ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { LINE_KIND_LABEL, monthLabelTh, payslipTotals, type PayslipLine, type PayslipLineKind } from "@/lib/payslip-shared";
-import { findSso, ssoContribution, ssoEmployer, ssoLine, ssoWageOf, type SsoTyped } from "@/lib/sso";
+import { findSso, ssoContribution, ssoEmployer, ssoLine, ssoWageOf, SSO_SUPPORT_LABEL, type SsoSetting } from "@/lib/sso";
 
 const PRIMARY = "#8B1D24";
 const TEXT    = "#3B2A24";
@@ -18,10 +18,12 @@ interface Slip {
   grossSatang: number; deductionSatang: number; netSatang: number; paidDailySatang: number;
   issuedAt: string | null;
   pendingDays: string[];
+  /** Removed from the staff list: their draft is tucked away, not deleted, in case final pay is still due. */
+  left: boolean;
   /** Social security is switched on for this person but the slip has no line for it. */
   ssoMissing: boolean;
-  /** Fixed shares from the staff profile. */
-  ssoFixed: SsoTyped;
+  /** Setting from the staff profile. */
+  ssoFixed: SsoSetting;
   salaryPayments: { date: string; amountSatang: number; notes: string | null }[];
 }
 
@@ -35,22 +37,25 @@ type EditLine = Omit<PayslipLine, "amountSatang" | "ssoWageSatang" | "ssoEmploye
 const satang = (baht: string) => Math.round(Number(baht || 0) * 100);
 const toLines = (rows: EditLine[], month: string): PayslipLine[] => rows.map(l =>
   l.ssoWage !== undefined ? ssoLine(satang(l.ssoWage), month, { employee: satang(l.baht), employer: satang(l.employer ?? l.baht) }) : { kind: l.kind, label: l.label, amountSatang: satang(l.baht) });
-/** A new wage works both shares out again, except those fixed on the staff profile; the owner can type over either. */
-const ssoFields = (wageSatang: number, month: string, fixed: SsoTyped) => {
-  const auto = ssoContribution(wageSatang, month);
-  return { ssoWage: String(wageSatang / 100), baht: String((fixed.employee ?? auto) / 100), employer: String((fixed.employer ?? auto) / 100) };
+/** A new wage works both shares out again, unless the deduction is fixed on the staff profile; the owner can type over either. */
+const ssoFields = (wageSatang: number, month: string, fixed: SsoSetting) => {
+  const share = String((fixed.employee ?? ssoContribution(wageSatang, month)) / 100);
+  return { ssoWage: String(wageSatang / 100), baht: share, employer: share };
 };
 /** The social security wage follows base pay + commission until the owner types another figure. */
-const follow = (prev: EditLine[], next: EditLine[], month: string, fixed: SsoTyped): EditLine[] => {
+const follow = (prev: EditLine[], next: EditLine[], month: string, fixed: SsoSetting): EditLine[] => {
   const wage = (rows: EditLine[]) => ssoWageOf(rows.map(l => ({ kind: l.kind, amountSatang: satang(l.baht) })));
   if (wage(prev) === wage(next)) return next;
   return next.map(l => l.ssoWage !== undefined && satang(l.ssoWage) === wage(prev) ? { ...l, ...ssoFields(wage(next), month, fixed) } : l);
 };
 const shortDay = (ymd: string) => Number(ymd.slice(8, 10));
 
-export default function PayslipsManager({ month, thisMonth, slips }: { month: string; thisMonth: string; slips: Slip[] }) {
+export default function PayslipsManager({ month, thisMonth, slips: all }: { month: string; thisMonth: string; slips: Slip[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
+  const [showLeft, setShowLeft] = useState(false);
+  const tucked = all.filter(s => s.left && s.status === "DRAFT");
+  const slips = showLeft ? all : all.filter(s => !tucked.includes(s));
   const [err, setErr] = useState("");
   const [editing, setEditing] = useState<Record<string, { lines: EditLine[]; notes: string }>>({});
 
@@ -109,11 +114,17 @@ export default function PayslipsManager({ month, thisMonth, slips }: { month: st
       </div>
       {ssoTotal + ssoShop > 0 && (
         <p className="text-xs mb-3" style={{ color: TEXT }}>
-          ประกันสังคมในสลิปเดือนนี้: หักพนักงาน {money(ssoTotal)} + ร้านสมทบ {money(ssoShop)} = นำส่ง สปส. {money(ssoTotal + ssoShop)}
+          ประกันสังคมในสลิปเดือนนี้: หักพนักงาน {money(ssoTotal)} + นายจ้างสมทบ {money(ssoShop)} = นำส่ง สปส. {money(ssoTotal + ssoShop)}
         </p>
       )}
       {err && <p className="text-sm mb-3" style={{ color: "#B91C1C" }}>{err}</p>}
 
+      {tucked.length > 0 && (
+        <p className="text-xs mb-3" style={{ color: MUTED }}>
+          {showLeft ? "กำลังแสดง" : "ซ่อน"}ร่างของพนักงานที่ออกแล้ว: {tucked.map(s => s.name).join(", ")}{" "}
+          <button onClick={() => setShowLeft(v => !v)} className="underline py-1" style={{ color: PRIMARY }}>{showLeft ? "ซ่อน" : "แสดง"}</button>
+        </p>
+      )}
       {slips.length === 0 && <p className="text-sm bg-white rounded-2xl p-6 text-center" style={{ color: MUTED, border: `1px solid ${BORDER}` }}>ยังไม่มีสลิปของเดือนนี้ — กด &quot;สร้างร่างสลิปเดือนนี้&quot;</p>}
 
       <div className="space-y-4">
@@ -176,7 +187,7 @@ export default function PayslipsManager({ month, thisMonth, slips }: { month: st
                         <input type="number" step="0.01" min="0" value={l.ssoWage} onChange={ev => setLine(s.id, i, { ...ssoFields(satang(ev.target.value), month, s.ssoFixed), ssoWage: ev.target.value })}
                           className="w-28 border rounded-lg px-2 py-1.5 text-sm text-right bg-white" style={{ borderColor: BORDER, color: TEXT }} />
                       </label>
-                      {([["หักพนักงาน", "baht"], ["ร้านสมทบ", "employer"]] as const).map(([label, field]) => (
+                      {([["หักพนักงาน", "baht"], ["นายจ้างสมทบ", "employer"]] as const).map(([label, field]) => (
                         <label key={field} className="flex items-center gap-2 text-xs" style={{ color: MUTED }}>{label}
                           <input type="number" step="0.01" min="0" value={l[field] ?? ""} onChange={ev => setLine(s.id, i, { [field]: ev.target.value })}
                             className="w-24 border rounded-lg px-2 py-1.5 text-sm text-right bg-white" style={{ borderColor: BORDER, color: TEXT }} />
@@ -205,7 +216,9 @@ export default function PayslipsManager({ month, thisMonth, slips }: { month: st
                     <button onClick={() => setEditing(p => ({ ...p, [s.id]: { ...p[s.id], lines: [...p[s.id].lines, { kind: "DEDUCTION", label: "เบิกล่วงหน้า", baht: "" }] } }))}
                       className="text-xs px-3 py-1.5 rounded-lg" style={{ border: `1px solid ${BORDER}`, color: TEXT }}>+ เพิ่มรายการหัก</button>
                     {!e.lines.some(l => l.ssoWage !== undefined) && (
-                      <button onClick={() => setLines(s.id, rows => [...rows, { kind: "DEDUCTION", label: "ประกันสังคม", ...ssoFields(ssoWageOf(toLines(rows, month)), month, s.ssoFixed) }])}
+                      <button onClick={() => setLines(s.id, rows => [...rows,
+                        ...(s.ssoFixed.support && !rows.some(l => l.label === SSO_SUPPORT_LABEL) ? [{ kind: "OTHER" as const, label: SSO_SUPPORT_LABEL, baht: String(s.ssoFixed.support / 100) }] : []),
+                        { kind: "DEDUCTION", label: "ประกันสังคม", ...ssoFields(ssoWageOf(toLines(rows, month)), month, s.ssoFixed) }])}
                         className="text-xs px-3 py-1.5 rounded-lg" style={{ border: `1px solid ${BORDER}`, color: TEXT }}>+ ประกันสังคม</button>
                     )}
                   </div>

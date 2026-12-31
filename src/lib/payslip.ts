@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { bangkokMonthRange } from "@/lib/payroll";
 import type { StaffDailyPayout } from "@/generated/prisma/client";
 import type { PayslipLine, SalaryPayment } from "@/lib/payslip-shared";
-import { ssoLine, ssoWageOf, type SsoTyped } from "@/lib/sso";
+import { ssoLine, ssoSupportLine, ssoWageOf, type SsoSetting } from "@/lib/sso";
 import { ssoOf, ssoSettings } from "@/lib/sso-enrolled";
 
 export * from "@/lib/payslip-shared";
@@ -24,7 +24,7 @@ export interface PayslipDraft {
   /** Salary-category expenses recorded for this person in the month, for the owner to reconcile. */
   salaryPayments: SalaryPayment[];
   /** Social security setting from the staff profile; null = not deducted. */
-  sso: SsoTyped | null;
+  sso: SsoSetting | null;
 }
 
 export async function buildPayslipDraft(staffIds: string[], month: string): Promise<PayslipDraft> {
@@ -75,7 +75,7 @@ interface DraftInput {
   attendance: { date: Date }[];
   bookings: { date: Date }[];
   salary: { id: string; date: Date; paidAt: Date | null; totalAmount: number; notes: string | null; status: string; paymentMethod: string | null }[];
-  sso: SsoTyped | null;
+  sso: SsoSetting | null;
   month: string;
 }
 
@@ -109,7 +109,10 @@ function assemble({ staff, payouts, shifts, attendance, bookings, salary, sso, m
   if (travel) lines.push({ kind: "TRAVEL", label: "ค่าเดินทาง", amountSatang: travel });
   if (adjustment) lines.push({ kind: "ADJUSTMENT", label: "ปรับเพิ่ม / ลด (รายวัน)", amountSatang: adjustment });
   const wage = ssoWageOf(lines);
-  if (sso && wage > 0) lines.push(ssoLine(wage, month, sso));
+  if (sso && wage > 0) {
+    if (sso.support) lines.push(ssoSupportLine(sso.support));
+    lines.push(ssoLine(wage, month, { employee: sso.employee }));
+  }
 
   const paidDays = new Set(paid.map(p => day(p.date)));
   const pendingDays = [...new Set([

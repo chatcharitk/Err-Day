@@ -5,7 +5,7 @@ import { numberIn } from "@/lib/finance-math";
 import { jsonSnapshot } from "@/lib/finance-audit";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { parseSsoSetting, type SsoTyped } from "@/lib/sso";
+import { parseSsoSetting, type SsoSetting } from "@/lib/sso";
 import { setSso, ssoOf, ssoSettings } from "@/lib/sso-enrolled";
 import { personRowIds, mainRowOf, personFieldsOf } from "@/lib/staff-person";
 
@@ -26,7 +26,7 @@ export async function PATCH(
 
     const financeEdit = [payType, baseSatang, payCadence, otRateSatang, normalWorkMinutes, sso].some(v => v !== undefined);
     if (financeEdit && _gate.role !== "OWNER") return NextResponse.json({ error: "เฉพาะเจ้าของเท่านั้น" }, { status: 403 });
-    let ssoSetting: SsoTyped | null | undefined;
+    let ssoSetting: SsoSetting | null | undefined;
     if (sso !== undefined) {
       try { ssoSetting = parseSsoSetting(sso); } catch (e) { throw new UserError((e as Error).message); }
     }
@@ -91,7 +91,7 @@ export async function PATCH(
     }
     if (ssoSetting !== undefined) {
       const was = ssoOf(await ssoSettings(ids, tx), ids);
-      if (was?.employee !== ssoSetting?.employee || was?.employer !== ssoSetting?.employer || !was !== !ssoSetting) {
+      if (was?.employee !== ssoSetting?.employee || was?.support !== ssoSetting?.support || !was !== !ssoSetting) {
         await setSso(ids, ssoSetting, _gate.username, tx);
         await tx.financeAudit.create({ data: { entity: "STAFF_SSO", recordId: id, action: "UPDATE", actor: _gate.username, before: jsonSnapshot({ sso: was }), after: jsonSnapshot({ sso: ssoSetting }) } });
       }

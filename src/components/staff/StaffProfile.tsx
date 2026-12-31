@@ -236,7 +236,7 @@ function PayCard({ d, pay }: { d: StaffProfileData; pay: Pay }) {
           <Row label="OT ต่อชั่วโมง">{baht(pay.otPerHourSatang)}{pay.otRateSatang != null && <span style={{ color: MUTED }}> (กำหนดเอง)</span>}</Row>
           <Row label="มาทำงานวันหยุด">+{baht(pay.holidaySatang)}</Row>
           <Row label="ชั่วโมงปกติต่อวัน">{hrs(pay.normalWorkMinutes / 60)} ชม.</Row>
-          <Row label="ประกันสังคม">{pay.sso ? `หัก ${pay.sso.employee === undefined ? "5%" : baht(pay.sso.employee)} · ร้านสมทบ ${pay.sso.employer === undefined ? "5%" : baht(pay.sso.employer)}` : "ไม่หัก"}</Row>
+          <Row label="ประกันสังคม">{pay.sso ? `หัก ${pay.sso.employee === undefined ? "5%" : baht(pay.sso.employee)}${pay.sso.support ? ` · ร้านช่วย ${baht(pay.sso.support)}` : ""}` : "ไม่หัก"}</Row>
           {pay.history.length > 0 && (
             <div className="mt-2 pt-2 border-t" style={{ borderColor: "#F3E8DF" }}>
               <p className="text-xs mb-1" style={{ color: MUTED }}>ประวัติปรับฐาน</p>
@@ -262,7 +262,7 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
   const [ot, setOt] = useState(pay.otRateSatang == null ? "" : String(pay.otRateSatang / 100));
   const [sso, setSso] = useState(!!pay.sso);
   const [ssoPay, setSsoPay] = useState(pay.sso?.employee === undefined ? "" : String(pay.sso.employee / 100));
-  const [ssoShop, setSsoShop] = useState(pay.sso?.employer === undefined ? "" : String(pay.sso.employer / 100));
+  const [ssoShop, setSsoShop] = useState(pay.sso?.support ? String(pay.sso.support / 100) : "");
   const { busy, err, setErr, save } = useSave(onClose);
 
   const submit = (e: React.FormEvent) => {
@@ -273,11 +273,11 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
     if (o !== null && !(o >= 0)) { setErr("ใส่เรต OT เป็นตัวเลข หรือเว้นว่าง"); return; }
     const shares = [ssoPay, ssoShop].map(v => (v.trim() === "" ? null : Number(v)));
     if (sso && shares.some(v => v !== null && !(v >= 0))) { setErr("ใส่ยอดประกันสังคมเป็นตัวเลข หรือเว้นว่าง"); return; }
-    const [employee, employer] = shares.map(v => (v === null ? null : Math.round(v * 100)));
+    const [employee, support] = shares.map(v => (v === null ? null : Math.round(v * 100)));
     save(`/api/admin/staff/${d.id}`, "PATCH", {
       payType, payCadence: cadence, baseSatang: Math.round(b * 100), normalWorkMinutes: Math.round(h * 60),
       otRateSatang: o === null ? null : Math.round(o * 100),
-      sso: sso ? { employee, employer } : null,
+      sso: sso ? { employee, support } : null,
     });
   };
   const L = "block text-xs", st = { borderColor: BORDER, color: TEXT };
@@ -316,11 +316,11 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
             <label className={L} style={{ color: MUTED }}>หักพนักงาน (บาท/เดือน)
               <input inputMode="decimal" placeholder="คิด 5% ให้" value={ssoPay} onChange={e => setSsoPay(e.target.value)} className={`${inputCls} mt-1`} style={st} />
             </label>
-            <label className={L} style={{ color: MUTED }}>ร้านสมทบ (บาท/เดือน)
-              <input inputMode="decimal" placeholder="คิด 5% ให้" value={ssoShop} onChange={e => setSsoShop(e.target.value)} className={`${inputCls} mt-1`} style={st} />
+            <label className={L} style={{ color: MUTED }}>ร้านช่วยเพิ่มให้ (บาท/เดือน)
+              <input inputMode="decimal" placeholder="ไม่มี" value={ssoShop} onChange={e => setSsoShop(e.target.value)} className={`${inputCls} mt-1`} style={st} />
             </label>
           </div>
-          <p className="text-xs mt-1" style={{ color: MUTED }}>ใส่ยอด = ใช้ยอดนี้ทุกเดือน · เว้นว่าง = คิด 5% ของฐานเงิน + ค่าคอม สูงสุด ฿{(ssoCeiling(d.month) * 0.05 / 100).toLocaleString("th-TH")}</p>
+          <p className="text-xs mt-1" style={{ color: MUTED }}>หักพนักงาน: เว้นว่าง = คิด 5% ของฐานเงิน + ค่าคอม สูงสุด ฿{(ssoCeiling(d.month) * 0.05 / 100).toLocaleString("th-TH")} · ร้านช่วย: บวกเป็นรายได้ในสลิป แยกจากส่วนนายจ้างที่ร้านนำส่ง สปส.</p>
         </div>
       )}
       <p className="text-xs" style={{ color: MUTED }}>ใช้กับทุกสาขาของคนนี้ วันที่จ่ายไปแล้วไม่เปลี่ยน วันที่ยังรอจ่ายจะคิดด้วยค่าใหม่</p>

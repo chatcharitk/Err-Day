@@ -10,7 +10,7 @@ import { attendanceLog, type AttendanceLogRow } from "./attendance-log";
 import { bangkokMonthRange, bangkokTodayStr, holidayPaySatang, otRatePerHourSatang } from "./payroll";
 import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayslipLine, type SalaryPayment } from "./payslip";
 import { mainRowOf, personKeyOf, personRowIds } from "./staff-person";
-import type { SsoTyped } from "./sso";
+import type { SsoSetting } from "./sso";
 import { ssoOf, ssoSettings } from "./sso-enrolled";
 import { decryptPin } from "./staff-auth";
 import { daysWithoutShift, nextDay, todayStatus, type TodayStatus } from "./staff-status";
@@ -192,8 +192,8 @@ export interface StaffProfileData {
     otPerHourSatang: number;
     holidaySatang: number;
     normalWorkMinutes: number;
-    /** Social security: null = not deducted; fixed shares if set. */
-    sso: SsoTyped | null;
+    /** Social security: null = not deducted. */
+    sso: SsoSetting | null;
     lines: PayslipLine[];
     pendingDays: number;
     /** Null for a future month. */
@@ -263,7 +263,7 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
           select: { createdAt: true, before: true, after: true },
         })
       : Promise.resolve([]),
-    canSeePay ? ssoSettings(ids) : Promise.resolve(new Map<string, SsoTyped>()),
+    canSeePay ? ssoSettings(ids) : Promise.resolve(new Map<string, SsoSetting>()),
   ]);
 
   const todaySlots = todayOf(todayLogs ?? logs, today);

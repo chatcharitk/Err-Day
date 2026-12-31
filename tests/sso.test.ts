@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSsoSetting, ssoContribution, ssoLine, ssoWageOf } from "../src/lib/sso";
+import { parseSsoSetting, ssoContribution, ssoEmployer, ssoLine, ssoSupportLine, ssoWageOf } from "../src/lib/sso";
 import { parseLines, payBalance, payslipTotals, type PayslipLine } from "../src/lib/payslip-shared";
 
 const M = "2026-12";
@@ -43,7 +43,15 @@ test("the label shows the wage actually counted", () => {
 });
 test("a person's setting: off, automatic, fixed, or refused", () => {
   assert.equal(parseSsoSetting(null), null);
-  assert.deepEqual(parseSsoSetting({ employee: null, employer: null }), {});
-  assert.deepEqual(parseSsoSetting({ employee: 0, employer: 70_000 }), { employee: 0, employer: 70_000 });
-  for (const bad of [true, "on", { employee: -1 }, { employer: 1.5 }, { employee: "700" }, { employee: 1_000_001 }]) assert.throws(() => parseSsoSetting(bad));
+  assert.deepEqual(parseSsoSetting({ employee: null, support: null }), {});
+  assert.deepEqual(parseSsoSetting({ employee: 0, support: 50_000 }), { employee: 0, support: 50_000 });
+  for (const bad of [true, "on", { employee: -1 }, { support: 1.5 }, { employee: "700" }, { employee: 1_000_001 }]) assert.throws(() => parseSsoSetting(bad));
+});
+test("the shop's help is income: 18,000 + 500 - 875, and the employer share stays equal", () => {
+  const sso = ssoLine(1_800_000, M, { employee: 87_500 });
+  const lines = [{ kind: "BASE" as const, label: "เงินเดือน", amountSatang: 1_800_000 }, ssoSupportLine(50_000), sso];
+  assert.deepEqual(payslipTotals(lines), { gross: 1_850_000, deduction: 87_500, net: 1_762_500 });
+  assert.equal(ssoWageOf(lines), 1_800_000);
+  assert.equal(ssoEmployer(sso), 87_500);
+  assert.equal(ssoEmployer(ssoLine(1_400_000, M, { employee: 60_000 })), 60_000);
 });
