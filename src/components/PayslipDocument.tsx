@@ -1,5 +1,6 @@
 import type { PayslipLine } from "@/lib/payslip-shared";
 import { monthLabelTh } from "@/lib/payslip-shared";
+import { findSso, ssoBase, ssoEmployer } from "@/lib/sso";
 
 const TEXT  = "#3B2A24";
 const MUTED = "#7A6258";
@@ -28,6 +29,7 @@ export interface PayslipDocData {
 export default function PayslipDocument({ d }: { d: PayslipDocData }) {
   const earnings = d.lines.filter(l => l.kind !== "DEDUCTION");
   const deductions = d.lines.filter(l => l.kind === "DEDUCTION");
+  const sso = findSso(d.lines);
   return (
     <article className="payslip-doc bg-white mx-auto p-5 sm:p-10 print:p-0" style={{ color: TEXT, maxWidth: 760, border: `1px solid ${LINE}`, borderRadius: 16 }}>
       {d.status !== "ISSUED" && (
@@ -85,6 +87,23 @@ export default function PayslipDocument({ d }: { d: PayslipDocData }) {
         <div><p className="text-xs" style={{ color: MUTED }}>รวมรายการหัก</p><p className="font-semibold">{money(d.deductionSatang)}</p></div>
         <div className="text-right"><p className="text-xs" style={{ color: MUTED }}>รายได้สุทธิ (บาท)</p><p className="text-lg font-bold">{money(d.netSatang)}</p></div>
       </section>
+
+      {sso && (
+        <section className="mt-4 p-3 rounded-lg text-sm" style={{ border: `1px solid ${LINE}` }}>
+          <p className="text-xs font-bold mb-2">ประกันสังคม (มาตรา 33)</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3">
+            {([
+              ["ค่าจ้างที่ใช้คำนวณ", ssoBase(sso.ssoWageSatang!, d.month)],
+              ["หักจากพนักงาน", sso.amountSatang],
+              ["นายจ้างสมทบ", ssoEmployer(sso)],
+              ["รวมนำส่ง สปส.", sso.amountSatang + ssoEmployer(sso)],
+            ] as const).map(([label, v]) => (
+              <div key={label}><p className="text-xs" style={{ color: MUTED }}>{label}</p><p className="font-semibold">{money(v)}</p></div>
+            ))}
+          </div>
+          <p className="text-[11px] mt-2" style={{ color: MUTED }}>ส่วนที่นายจ้างสมทบ ร้านจ่ายเพิ่มให้ ไม่ได้หักจากเงินเดือน</p>
+        </section>
+      )}
 
       {d.notes && <p className="text-xs mt-2 whitespace-pre-line">หมายเหตุ: {d.notes}</p>}
 

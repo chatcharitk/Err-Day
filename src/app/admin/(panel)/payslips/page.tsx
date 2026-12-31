@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { bangkokTodayStr } from "@/lib/payroll";
 import { buildPayslipDraft, type PayslipLine } from "@/lib/payslip";
+import { findSso } from "@/lib/sso";
 import PayslipsManager from "./PayslipsManager";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,8 @@ export default async function PayslipsPage({ searchParams }: { searchParams: Pro
         grossSatang: s.grossSatang, deductionSatang: s.deductionSatang, netSatang: s.netSatang, paidDailySatang: s.paidDailySatang,
         issuedAt: s.issuedAt?.toISOString() ?? null,
         pendingDays: checks[i].pendingDays,
+        ssoFixed: checks[i].sso ?? {},
+        ssoMissing: !!findSso(checks[i].lines) && !findSso(s.lines as unknown as PayslipLine[]),
         salaryPayments: checks[i].salaryPayments,
       }))}
     />

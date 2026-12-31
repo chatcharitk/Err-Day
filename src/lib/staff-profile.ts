@@ -10,6 +10,8 @@ import { attendanceLog, type AttendanceLogRow } from "./attendance-log";
 import { bangkokMonthRange, bangkokTodayStr, holidayPaySatang, otRatePerHourSatang } from "./payroll";
 import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayslipLine, type SalaryPayment } from "./payslip";
 import { mainRowOf, personKeyOf, personRowIds } from "./staff-person";
+import type { SsoTyped } from "./sso";
+import { ssoOf, ssoSettings } from "./sso-enrolled";
 import { decryptPin } from "./staff-auth";
 import { daysWithoutShift, nextDay, todayStatus, type TodayStatus } from "./staff-status";
 
@@ -190,6 +192,8 @@ export interface StaffProfileData {
     otPerHourSatang: number;
     holidaySatang: number;
     normalWorkMinutes: number;
+    /** Social security: null = not deducted; fixed shares if set. */
+    sso: SsoTyped | null;
     lines: PayslipLine[];
     pendingDays: number;
     /** Null for a future month. */
@@ -231,7 +235,7 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
       .flatMap((l, i) => l.rows.map(x => ({ ...x, branch: branchOf.get(rows[i].id)! }))));
 
   const past = month <= thisMonth;
-  const [logs, todayLogs, shifts, future, first, jobs, draft, slips, audits] = await Promise.all([
+  const [logs, todayLogs, shifts, future, first, jobs, draft, slips, audits, sso] = await Promise.all([
     past ? logsBetween(month + "-01", month === thisMonth ? today : monthEnd) : Promise.resolve([]),
     month === thisMonth ? Promise.resolve(null) : logsBetween(today, today),
     prisma.staffShift.findMany({
@@ -259,6 +263,7 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
           select: { createdAt: true, before: true, after: true },
         })
       : Promise.resolve([]),
+    canSeePay ? ssoSettings(ids) : Promise.resolve(new Map<string, SsoTyped>()),
   ]);
 
   const todaySlots = todayOf(todayLogs ?? logs, today);
@@ -290,7 +295,7 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
     pay: canSeePay ? {
       payType: main.payType, baseSatang: main.baseSatang, payCadence: main.payCadence,
       otRateSatang: main.otRateSatang, otPerHourSatang: otRatePerHourSatang(main),
-      holidaySatang: holidayPaySatang(main), normalWorkMinutes: main.normalWorkMinutes,
+      holidaySatang: holidayPaySatang(main), normalWorkMinutes: main.normalWorkMinutes, sso: ssoOf(sso, ids),
       lines: draft?.lines ?? [],
       pendingDays: draft?.pendingDays.filter(d => d <= today).length ?? 0,
       balance: draft ? payBalance(draft, slipFigures(slip)) : null,

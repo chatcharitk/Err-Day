@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, Phone, Trash2 } from "lucide-react";
 import type { ProfileLog, StaffProfileData } from "@/lib/staff-profile";
+import { ssoCeiling } from "@/lib/sso";
 import { daysWithoutShift } from "@/lib/staff-status";
 import BalanceCard from "./BalanceCard";
 import ShiftCalendar from "./ShiftCalendar";
@@ -235,6 +236,7 @@ function PayCard({ d, pay }: { d: StaffProfileData; pay: Pay }) {
           <Row label="OT ต่อชั่วโมง">{baht(pay.otPerHourSatang)}{pay.otRateSatang != null && <span style={{ color: MUTED }}> (กำหนดเอง)</span>}</Row>
           <Row label="มาทำงานวันหยุด">+{baht(pay.holidaySatang)}</Row>
           <Row label="ชั่วโมงปกติต่อวัน">{hrs(pay.normalWorkMinutes / 60)} ชม.</Row>
+          <Row label="ประกันสังคม">{pay.sso ? `หัก ${pay.sso.employee === undefined ? "5%" : baht(pay.sso.employee)} · ร้านสมทบ ${pay.sso.employer === undefined ? "5%" : baht(pay.sso.employer)}` : "ไม่หัก"}</Row>
           {pay.history.length > 0 && (
             <div className="mt-2 pt-2 border-t" style={{ borderColor: "#F3E8DF" }}>
               <p className="text-xs mb-1" style={{ color: MUTED }}>ประวัติปรับฐาน</p>
@@ -258,6 +260,9 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
   const [base, setBase] = useState(String(pay.baseSatang / 100));
   const [hours, setHours] = useState(String(pay.normalWorkMinutes / 60));
   const [ot, setOt] = useState(pay.otRateSatang == null ? "" : String(pay.otRateSatang / 100));
+  const [sso, setSso] = useState(!!pay.sso);
+  const [ssoPay, setSsoPay] = useState(pay.sso?.employee === undefined ? "" : String(pay.sso.employee / 100));
+  const [ssoShop, setSsoShop] = useState(pay.sso?.employer === undefined ? "" : String(pay.sso.employer / 100));
   const { busy, err, setErr, save } = useSave(onClose);
 
   const submit = (e: React.FormEvent) => {
@@ -266,9 +271,13 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
     if (base.trim() === "" || !(b >= 0)) { setErr("ใส่ฐานเงินเป็นตัวเลข"); return; }
     if (!(h > 0 && h <= 24)) { setErr("ชั่วโมงปกติต้องอยู่ระหว่าง 0–24"); return; }
     if (o !== null && !(o >= 0)) { setErr("ใส่เรต OT เป็นตัวเลข หรือเว้นว่าง"); return; }
+    const shares = [ssoPay, ssoShop].map(v => (v.trim() === "" ? null : Number(v)));
+    if (sso && shares.some(v => v !== null && !(v >= 0))) { setErr("ใส่ยอดประกันสังคมเป็นตัวเลข หรือเว้นว่าง"); return; }
+    const [employee, employer] = shares.map(v => (v === null ? null : Math.round(v * 100)));
     save(`/api/admin/staff/${d.id}`, "PATCH", {
       payType, payCadence: cadence, baseSatang: Math.round(b * 100), normalWorkMinutes: Math.round(h * 60),
       otRateSatang: o === null ? null : Math.round(o * 100),
+      sso: sso ? { employee, employer } : null,
     });
   };
   const L = "block text-xs", st = { borderColor: BORDER, color: TEXT };
@@ -295,6 +304,25 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
       <label className={L} style={{ color: MUTED }}>OT บาท/ชม. (เว้นว่าง = คิดจากฐานให้)
         <input inputMode="decimal" value={ot} onChange={e => setOt(e.target.value)} className={`${inputCls} mt-1`} style={st} />
       </label>
+      <label className="flex items-start gap-2.5 text-sm py-1">
+        <input type="checkbox" checked={sso} onChange={e => setSso(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0" style={{ accentColor: PRIMARY }} />
+        <span>หักประกันสังคมในสลิป
+          <span className="block text-xs" style={{ color: MUTED }}>เปิดเฉพาะคนที่ขึ้นทะเบียนกับร้านแล้ว มีผลกับสลิปที่สร้างหรือดึงข้อมูลใหม่หลังจากนี้</span>
+        </span>
+      </label>
+      {sso && (
+        <div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={L} style={{ color: MUTED }}>หักพนักงาน (บาท/เดือน)
+              <input inputMode="decimal" placeholder="คิด 5% ให้" value={ssoPay} onChange={e => setSsoPay(e.target.value)} className={`${inputCls} mt-1`} style={st} />
+            </label>
+            <label className={L} style={{ color: MUTED }}>ร้านสมทบ (บาท/เดือน)
+              <input inputMode="decimal" placeholder="คิด 5% ให้" value={ssoShop} onChange={e => setSsoShop(e.target.value)} className={`${inputCls} mt-1`} style={st} />
+            </label>
+          </div>
+          <p className="text-xs mt-1" style={{ color: MUTED }}>ใส่ยอด = ใช้ยอดนี้ทุกเดือน · เว้นว่าง = คิด 5% ของฐานเงิน + ค่าคอม สูงสุด ฿{(ssoCeiling(d.month) * 0.05 / 100).toLocaleString("th-TH")}</p>
+        </div>
+      )}
       <p className="text-xs" style={{ color: MUTED }}>ใช้กับทุกสาขาของคนนี้ วันที่จ่ายไปแล้วไม่เปลี่ยน วันที่ยังรอจ่ายจะคิดด้วยค่าใหม่</p>
       <SaveBar busy={busy} err={err} onCancel={onClose} />
     </form>
@@ -307,12 +335,12 @@ function Earnings({ d, pay }: { d: StaffProfileData; pay: Pay }) {
     <Card title={`รายได้ ${dateTh(d.month + "-01", { month: "long" })}`}>
       {pay.lines.length === 0 ? <p className="text-sm py-2" style={{ color: MUTED }}>ยังไม่มีรายการ</p> : (
         <>
-          {pay.lines.map((l, i) => <Row key={i} label={l.label}>{baht(l.amountSatang)}</Row>)}
+          {pay.lines.map((l, i) => <Row key={i} label={l.label}>{l.kind === "DEDUCTION" ? "−" : ""}{baht(l.amountSatang)}</Row>)}
           <div className="flex justify-between pt-2 mt-1 border-t font-semibold tabular-nums" style={{ borderColor: BORDER }}>
             <span>รวม</span><span>{baht(total)}</span>
           </div>
           <p className="text-xs mt-1.5" style={{ color: MUTED }}>
-            {pay.payType === "DAILY_WAGE" ? "ค่าแรงนับถึงวันนี้" : "ฐานคิดเต็มเดือน"} ส่วนที่เหลือนับเฉพาะวันที่กดจ่ายแล้ว ยังไม่หักอะไร
+            {pay.payType === "DAILY_WAGE" ? "ค่าแรงนับถึงวันนี้" : "ฐานคิดเต็มเดือน"} ส่วนที่เหลือนับเฉพาะวันที่กดจ่ายแล้ว{pay.lines.some(l => l.kind === "DEDUCTION") ? "" : " ยังไม่หักอะไร"}
             {pay.pendingDays > 0 && <span style={{ color: WARN }}> · ยังไม่รวม {pay.pendingDays} วันที่รอจ่าย</span>}
           </p>
         </>

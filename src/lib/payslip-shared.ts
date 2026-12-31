@@ -2,6 +2,8 @@
  * Pay-slip types and pure helpers — no database access, so client components
  * (the owner's slip editor) can import them. Data assembly lives in payslip.ts.
  */
+import { SSO_MAX_TYPED, ssoLine } from "@/lib/sso";
+
 export type PayslipLineKind =
   | "BASE" | "COMMISSION" | "OT" | "TIP" | "TRAVEL" | "ADJUSTMENT" | "OTHER" | "DEDUCTION";
 
@@ -10,6 +12,10 @@ export interface PayslipLine {
   label: string;
   /** Satang. Positive for earnings and for deductions alike (DEDUCTION subtracts). */
   amountSatang: number;
+  /** Social security line only: the wage it was worked out from (before the ceiling). */
+  ssoWageSatang?: number;
+  /** Social security line only: what the shop pays on top (not deducted). */
+  ssoEmployerSatang?: number;
 }
 
 export const LINE_KIND_LABEL: Record<PayslipLineKind, string> = {
@@ -104,11 +110,23 @@ export function salaryBookDate(month: string, paidDate: string): string {
 }
 
 /** Validates lines coming from the admin editor. Throws a Thai message on bad input. */
-export function parseLines(input: unknown): PayslipLine[] {
+export function parseLines(input: unknown, month: string): PayslipLine[] {
   if (!Array.isArray(input)) throw new Error("รายการไม่ถูกต้อง");
   const kinds = Object.keys(LINE_KIND_LABEL);
+  if (input.filter(l => (l as Partial<PayslipLine>)?.ssoWageSatang !== undefined).length > 1) throw new Error("มีรายการประกันสังคมซ้ำ");
   return input.map((raw, i) => {
     const l = raw as Partial<PayslipLine>;
+    if (l.ssoWageSatang !== undefined) {
+      const wage = Number(l.ssoWageSatang);
+      if (!Number.isFinite(wage) || wage < 0 || wage > 100_000_000) throw new Error("ค่าจ้างที่ใช้คิดประกันสังคมไม่ถูกต้อง");
+      const typed = (v: unknown, who: string) => {
+        if (v === undefined) return undefined;
+        const n = Number(v);
+        if (v === null || !Number.isFinite(n) || n < 0 || n > SSO_MAX_TYPED) throw new Error(`เงินสมทบประกันสังคมส่วนของ${who}ไม่ถูกต้อง`);
+        return Math.round(n);
+      };
+      return ssoLine(Math.round(wage), month, { employee: typed(l.amountSatang, "พนักงาน"), employer: typed(l.ssoEmployerSatang, "ร้าน") });
+    }
     const label = String(l.label ?? "").trim().slice(0, 120);
     const amount = Number(l.amountSatang);
     if (!kinds.includes(String(l.kind))) throw new Error(`ประเภทรายการที่ ${i + 1} ไม่ถูกต้อง`);

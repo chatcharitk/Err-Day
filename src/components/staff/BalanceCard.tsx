@@ -38,7 +38,7 @@ export default function BalanceCard({ d, pay, expensesPath }: { d: StaffProfileD
       </div>
 
       <div className="mt-2 pt-2 border-t tabular-nums" style={{ borderColor: "#F3E8DF" }}>
-        <p className={line}><span style={{ color: MUTED }}>รายได้{pay.fromSlip ? "ตามสลิป" : month}</span><span>{baht(b.totalSatang)}</span></p>
+        <p className={line}><span style={{ color: MUTED }}>รายได้{pay.fromSlip ? "ตามสลิป" : month}{pay.lines.some(l => l.ssoWageSatang !== undefined) && !pay.fromSlip ? " หลังหักประกันสังคม" : ""}</span><span>{baht(b.totalSatang)}</span></p>
         <p className={line}><span style={{ color: MUTED }}>จ่ายรายวันแล้ว (คอม OT ทิป)</span><span>{minus(b.paidDailySatang)}</span></p>
         <p className={line}><span style={{ color: MUTED }}>เบิกล่วงหน้า / เงินเดือนที่จ่ายแล้ว</span><span>{minus(b.paidSalarySatang)}</span></p>
         {pay.payments.map(p => (

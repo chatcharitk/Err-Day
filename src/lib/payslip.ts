@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { bangkokMonthRange } from "@/lib/payroll";
 import type { StaffDailyPayout } from "@/generated/prisma/client";
 import type { PayslipLine, SalaryPayment } from "@/lib/payslip-shared";
+import { ssoLine, ssoWageOf, type SsoTyped } from "@/lib/sso";
+import { ssoOf, ssoSettings } from "@/lib/sso-enrolled";
 
 export * from "@/lib/payslip-shared";
 
@@ -21,6 +23,8 @@ export interface PayslipDraft {
   pendingDays: string[];
   /** Salary-category expenses recorded for this person in the month, for the owner to reconcile. */
   salaryPayments: SalaryPayment[];
+  /** Social security setting from the staff profile; null = not deducted. */
+  sso: SsoTyped | null;
 }
 
 export async function buildPayslipDraft(staffIds: string[], month: string): Promise<PayslipDraft> {
@@ -36,7 +40,7 @@ export async function buildPayslipDrafts(groups: string[][], month: string, upTo
   const { start, end } = bangkokMonthRange(month);
   const range = { gte: start, lte: end };
   const staffIds = groups.flat();
-  const [staff, payouts, shifts, attendance, bookings, salary] = await Promise.all([
+  const [staff, payouts, shifts, attendance, bookings, salary, sso] = await Promise.all([
     prisma.staff.findMany({ where: { id: { in: staffIds } }, select: { id: true, payType: true, baseSatang: true } }),
     prisma.staffDailyPayout.findMany({ where: { staffId: { in: staffIds }, date: range } }),
     prisma.staffShift.findMany({ where: { staffId: { in: staffIds }, date: range }, select: { staffId: true, date: true } }),
@@ -50,6 +54,7 @@ export async function buildPayslipDrafts(groups: string[][], month: string, upTo
       },
       orderBy: { date: "asc" },
     }),
+    ssoSettings(staffIds),
   ]);
 
   return groups.map(ids => {
@@ -58,6 +63,7 @@ export async function buildPayslipDrafts(groups: string[][], month: string, upTo
       staff: staff.filter(s => ids.includes(s.id)),
       payouts: mine(payouts), shifts: mine(shifts), attendance: mine(attendance), bookings: mine(bookings),
       salary: salary.filter(e => e.vendorRef?.staffId && ids.includes(e.vendorRef.staffId)),
+      sso: ssoOf(sso, ids), month,
     }, upTo);
   });
 }
@@ -69,9 +75,11 @@ interface DraftInput {
   attendance: { date: Date }[];
   bookings: { date: Date }[];
   salary: { id: string; date: Date; paidAt: Date | null; totalAmount: number; notes: string | null; status: string; paymentMethod: string | null }[];
+  sso: SsoTyped | null;
+  month: string;
 }
 
-function assemble({ staff, payouts, shifts, attendance, bookings, salary }: DraftInput, upTo?: string): PayslipDraft {
+function assemble({ staff, payouts, shifts, attendance, bookings, salary, sso, month }: DraftInput, upTo?: string): PayslipDraft {
   const lines: PayslipLine[] = [];
 
   // Base pay — from the row the person worked most shifts on this month.
@@ -100,6 +108,8 @@ function assemble({ staff, payouts, shifts, attendance, bookings, salary }: Draf
   if (tips) lines.push({ kind: "TIP", label: "ทิป", amountSatang: tips });
   if (travel) lines.push({ kind: "TRAVEL", label: "ค่าเดินทาง", amountSatang: travel });
   if (adjustment) lines.push({ kind: "ADJUSTMENT", label: "ปรับเพิ่ม / ลด (รายวัน)", amountSatang: adjustment });
+  const wage = ssoWageOf(lines);
+  if (sso && wage > 0) lines.push(ssoLine(wage, month, sso));
 
   const paidDays = new Set(paid.map(p => day(p.date)));
   const pendingDays = [...new Set([
@@ -108,7 +118,7 @@ function assemble({ staff, payouts, shifts, attendance, bookings, salary }: Draf
   ])].sort();
 
   return {
-    lines,
+    lines, sso,
     paidDailySatang: commission + ot + holiday + tips + travel + adjustment,
     pendingDays,
     salaryPayments: salary.map(e => ({

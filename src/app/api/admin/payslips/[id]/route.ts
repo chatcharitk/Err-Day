@@ -25,7 +25,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     switch (body.action) {
       case "save": {
         if (slip.status !== "DRAFT") throw new Error("สลิปออกแล้ว ต้องเปิดแก้ก่อน");
-        data = { ...totalsData(parseLines(body.lines)), notes: typeof body.notes === "string" ? body.notes.trim().slice(0, 500) || null : slip.notes };
+        data = { ...totalsData(parseLines(body.lines, slip.month)), notes: typeof body.notes === "string" ? body.notes.trim().slice(0, 500) || null : slip.notes };
         break;
       }
       case "rebuild": {
