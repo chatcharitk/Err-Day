@@ -53,7 +53,7 @@ export const HAIR_FORTUNES: HairFortune[] = [
     reading: { th: "เซนส์วันนี้แม่นมาก ใครแอบทำอะไรคุณรู้หมด แต่คุณเลือกยิ้มแล้วจิบน้ำ สวยและน่ากลัว", en: "Your intuition is razor sharp. You know who did what, and you just smile and sip." },
     look: { th: "หลับตา ปิดจอ ปล่อยให้คนอื่นสระให้", en: "Eyes closed, phone off, someone else does the washing." },
     ban: { th: "ห้ามตอบว่า “ไม่มีอะไร” ถ้ามันมีอะไร", en: "Don't say “it's nothing” if it's something." },
-    service: { th: "Energizing + Let It Go Circle พร้อมเจลเย็นปิดตา", en: "Energizing + Let It Go Circle with a cooling gel eye mask" },
+    service: { th: "สระไดร์ + นวดศีรษะเพิ่ม 10 นาที", en: "Wash & blow-dry + 10 extra minutes of head massage" },
     meters: [{ th: "ความแม่นของเซนส์", en: "Intuition accuracy", value: 91 }, { th: "ความลับที่เก็บอยู่", en: "Secrets in storage", value: 88 }],
   },
   {

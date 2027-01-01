@@ -5,7 +5,7 @@ import type { HeldMembership } from "@/lib/membership-held";
 import { useAdminHref } from "@/lib/use-admin-href";
 import Link from "next/link";
 import DiscountAmountInput from "@/components/DiscountAmountInput";
-import { useState, useTransition } from "react";
+import { useState, useTransition, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { bookingChanged } from "@/components/admin/RefreshAfterChange";
 import {
@@ -138,10 +138,9 @@ export default function BookingDetail({ booking: initial, branchServices, branch
   const [showAddonSheet, setShowAddonSheet] = useState(false);
   const [showStaffSheet, setShowStaffSheet] = useState(false);
   const [showServiceSheet, setShowServiceSheet] = useState(false);
-  const [showTimeEditor, setShowTimeEditor] = useState(false);
+  const [showWhenSheet, setShowWhenSheet] = useState(false);
   const [showCustomerSheet, setShowCustomerSheet] = useState(false);
   const [showBranchSheet, setShowBranchSheet] = useState(false);
-  const [showDateSheet, setShowDateSheet] = useState(false);
   const [dateDraft, setDateDraft] = useState(initial.date.slice(0, 10));
   const [pickedCustomer, setPickedCustomer] = useState<CustomerValue>({
     id: initial.customerId, name: initial.customerName, phone: initial.customerPhone,
@@ -312,13 +311,10 @@ export default function BookingDetail({ booking: initial, branchServices, branch
   // holds a slot of the day it was made for).
   const canMoveDate = b.status !== "COMPLETED" && b.status !== "CANCELLED" && !b.paidAt && !b.coupon;
 
-  // Move the appointment to another day. Promos and member rates follow the day,
-  // so re-price — but only a price still equal to the automatic one for the old
-  // day (a manual, package or discounted price stays as set).
-  const changeDate = async () => {
-    const next = dateDraft;
-    const oldDay = b.date.slice(0, 10);
-    if (!next || next === oldDay) { setShowDateSheet(false); return; }
+  // Promos and member rates follow the day, so a move re-prices — but only a
+  // price still equal to the automatic one for the old day (a manual, package or
+  // discounted price stays as set).
+  const repriceFor = async (next: string) => {
     let member = b.isMember;
     try {
       const r = await fetch(`/api/membership?phone=${encodeURIComponent(b.customerPhone)}&date=${next}`);
@@ -332,12 +328,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
           listPrice: svc.price, memberPrice: computeMemberPrice(svc), isMember,
         }) + addonsTotal
       : null;
-    const newTotal = priceOn(oldDay, b.isMember) === b.totalPrice ? priceOn(next, member) : null;
-    const updated = await patch({ date: next, ...(newTotal != null ? { totalPrice: newTotal } : {}) });
-    if (!updated) return;
-    setB((x) => ({ ...x, date: next, isMember: member, ...(newTotal != null ? { totalPrice: newTotal } : {}) }));
-    setShowDateSheet(false);
-    router.refresh();
+    return { member, newTotal: priceOn(b.date.slice(0, 10), b.isMember) === b.totalPrice ? priceOn(next, member) : null };
   };
 
   // Move the booking to a different branch; refresh reloads that branch's services/staff.
@@ -360,12 +351,35 @@ export default function BookingDetail({ booking: initial, branchServices, branch
     setEditStart(next);
   };
 
-  const updateTime = async () => {
-    if (!editStart || !editEnd || editDuration <= 0) return;
-    const updated = await patch({ startTime: editStart, endTime: editEnd });
-    if (!updated) return;
-    setB((x) => ({ ...x, startTime: editStart, endTime: editEnd }));
-    setShowTimeEditor(false);
+  const openWhenSheet = () => {
+    setDateDraft(b.date.slice(0, 10)); setEditStart(b.startTime); setEditEnd(b.endTime);
+    setErr(""); setShowWhenSheet(true);
+  };
+  const dayMoved    = canMoveDate && !!dateDraft && dateDraft !== b.date.slice(0, 10);
+  const timeChanged = editStart !== b.startTime || editEnd !== b.endTime;
+  const whenValid   = !!dateDraft && !!editStart && !!editEnd && editDuration > 0;
+
+  // Day and time go in ONE save: every save that moves the appointment sends the
+  // customer a LINE card, so two separate saves meant two cards.
+  const savingWhen = useRef(false);   // `busy` only updates on re-render — too late for a double tap
+  const saveWhen = async () => {
+    if (savingWhen.current || busy || !whenValid) return;
+    if (!dayMoved && !timeChanged) { setShowWhenSheet(false); return; }
+    savingWhen.current = true;
+    setBusy(true);
+    try {
+      const priced = dayMoved ? await repriceFor(dateDraft) : null;
+      const change = {
+        ...(dayMoved    ? { date: dateDraft } : {}),
+        ...(timeChanged ? { startTime: editStart, endTime: editEnd } : {}),
+        ...(priced?.newTotal != null ? { totalPrice: priced.newTotal } : {}),
+      };
+      const updated = await patch(change);
+      if (!updated) return;
+      setB((x) => ({ ...x, ...change, ...(priced ? { isMember: priced.member } : {}) }));
+      setShowWhenSheet(false);
+      if (dayMoved) router.refresh();
+    } finally { savingWhen.current = false; setBusy(false); }
   };
 
   const addAddon = async (addonId: string) => {
@@ -577,7 +591,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
 
           <Divider />
 
-          <Row label="เวลา" onClick={() => { setEditStart(b.startTime); setEditEnd(b.endTime); setShowTimeEditor(true); }}>
+          <Row label="เวลา" onClick={openWhenSheet}>
             <div className="flex items-center justify-between flex-1">
               <p className="text-sm flex items-center gap-1.5" style={{ color: TEXT }}>
                 <Clock size={13} style={{ color: MUTED }} />
@@ -589,7 +603,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
 
           <Divider />
 
-          <Row label="วันที่" onClick={canMoveDate ? () => { setDateDraft(b.date.slice(0, 10)); setShowDateSheet(true); } : undefined}>
+          <Row label="วันที่" onClick={canMoveDate ? openWhenSheet : undefined}>
             <div className="flex items-center justify-between flex-1">
               <p className="text-sm flex items-center gap-1.5" style={{ color: TEXT }}>
                 <Calendar size={13} style={{ color: MUTED }} />
@@ -996,31 +1010,6 @@ export default function BookingDetail({ booking: initial, branchServices, branch
         </BottomSheet>
       )}
 
-      {showDateSheet && (
-        <BottomSheet title="เปลี่ยนวันที่นัด" onClose={() => setShowDateSheet(false)}>
-          <div className="p-4 space-y-3">
-            <input
-              type="date"
-              value={dateDraft}
-              onChange={(e) => setDateDraft(e.target.value)}
-              className="w-full rounded-xl px-3 py-3 text-sm"
-              style={{ border: `1px solid ${BORDER}`, color: TEXT, background: "white" }}
-            />
-            <p className="text-xs" style={{ color: MUTED }}>
-              เวลานัดเดิมไม่เปลี่ยน · ลูกค้าจะได้รับข้อความแจ้งเปลี่ยนวันทางไลน์ · ราคาปรับตามโปร/ราคาสมาชิกของวันใหม่ (ถ้าไม่ได้แก้ราคาเอง)
-            </p>
-            <button
-              onClick={changeDate}
-              disabled={busy || !dateDraft}
-              className="w-full py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
-              style={{ background: PRIMARY }}
-            >
-              ย้ายนัด
-            </button>
-          </div>
-        </BottomSheet>
-      )}
-
       {showBranchSheet && (
         <BottomSheet title="เปลี่ยนสาขา" onClose={() => setShowBranchSheet(false)}>
           <ul className="p-3 max-h-96 overflow-y-auto space-y-1">
@@ -1041,9 +1030,21 @@ export default function BookingDetail({ booking: initial, branchServices, branch
         </BottomSheet>
       )}
 
-      {showTimeEditor && (
-        <BottomSheet title="เปลี่ยนเวลา" onClose={() => setShowTimeEditor(false)}>
+      {showWhenSheet && (
+        <BottomSheet title="เปลี่ยนวันและเวลา" onClose={() => setShowWhenSheet(false)}>
           <div className="p-5">
+            {canMoveDate && (
+              <label className="block mb-4">
+                <span className="block text-xs mb-2" style={{ color: MUTED }}>วันที่</span>
+                <input
+                  type="date"
+                  value={dateDraft}
+                  onChange={(e) => setDateDraft(e.target.value)}
+                  className="w-full border rounded-xl px-3 py-3 text-base outline-none"
+                  style={{ borderColor: BORDER, color: TEXT, background: "white" }}
+                />
+              </label>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="block text-xs mb-2" style={{ color: MUTED }}>เวลาเริ่ม</span>
@@ -1071,9 +1072,14 @@ export default function BookingDetail({ booking: initial, branchServices, branch
                 ? `ระยะเวลา ${editDuration} นาที · เลื่อนเวลาเริ่มแล้วเวลาเสร็จจะเลื่อนตาม`
                 : "เวลาเสร็จต้องหลังเวลาเริ่ม"}
             </p>
+            <p className="text-xs mt-2" style={{ color: MUTED }}>
+              แก้วันและเวลาให้ครบก่อนกดบันทึก · ลูกค้าได้รับไลน์แจ้งครั้งเดียว
+              {dayMoved && " · ราคาปรับตามโปร/ราคาสมาชิกของวันใหม่ (ถ้าไม่ได้แก้ราคาเอง)"}
+            </p>
+            {err && <p className="text-xs mt-2" style={{ color: "#DC2626" }}>{err}</p>}
             <button
-              onClick={updateTime}
-              disabled={busy || !editStart || !editEnd || editDuration <= 0}
+              onClick={saveWhen}
+              disabled={busy || !whenValid}
               className="mt-4 w-full py-3 rounded-xl text-white font-semibold disabled:opacity-50"
               style={{ background: PRIMARY }}
             >
