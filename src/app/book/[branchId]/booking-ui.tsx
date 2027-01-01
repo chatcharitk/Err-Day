@@ -7,7 +7,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Plus } from "lucide-react";
 import type { BranchService, Service, ServiceAddon } from "@/generated/prisma/client";
 import { useLang, type Lang } from "@/components/LanguageProvider";
 import { HalloweenStrip } from "@/components/HalloweenDecor";
@@ -65,12 +65,12 @@ function splitSize(name: string) {
 
 const T = {
   th: {
-    book: "จองคิว", back: "กลับ", service: "บริการ", member: "สมาชิก", length: "เลือกความยาวผม", addons: "บริการเสริม", min: "นาที",
+    book: "จองคิว", back: "กลับ", service: "บริการ", member: "สมาชิก", length: "เลือกความยาวผม", addons: "เพิ่มบริการเสริม", min: "นาที",
     lengthNote: (h: number) => `ใช้เวลาประมาณ ${h} ชั่วโมง ราคาอาจเปลี่ยนตามความยาวและสภาพผมจริง ช่างประเมินที่ร้านก่อนเริ่ม`,
     until: "นัดหมายได้ถึง", today: "วันนี้",
   },
   en: {
-    book: "Book", back: "Back", service: "Service", member: "Member", length: "Choose hair length", addons: "Add-ons", min: "min",
+    book: "Book", back: "Back", service: "Service", member: "Member", length: "Choose hair length", addons: "Add extras", min: "min",
     lengthNote: (h: number) => `Takes about ${h} hours. The price may change with your actual hair length and condition; your stylist will check before starting.`,
     until: "Appointments until", today: "Today",
   },
@@ -148,6 +148,7 @@ export function ServicePicker({ tiles, tile, serviceId, onPick, addons, addonIds
   const t = T[lang];
   const sizes = tiles.find((x) => x.id === tile && x.sized);
   const chosen = tiles.flatMap((x) => x.list).find((bs) => bs.serviceId === serviceId);
+  const picked = addons.filter((a) => addonIds.includes(a.id));
   const promo = chosen && getCurrentOrUpcomingPromotion(chosen.serviceId, day);
   const about = chosen && !sizes && [
     lang === "th" ? chosen.service.descriptionTh : (chosen.service.description || chosen.service.descriptionTh),
@@ -195,16 +196,31 @@ export function ServicePicker({ tiles, tile, serviceId, onPick, addons, addonIds
         </div>
       )}
       {addons.length > 0 && (
-        <details className="mt-1">
-          <summary className="text-sm py-3 cursor-pointer" style={{ color: "#9B2530" }}>{t.addons}</summary>
-          {addons.map((a) => (
-            <label key={a.id} className="flex items-center gap-3 min-h-11 text-[15px]">
-              <input type="checkbox" className="w-5 h-5 flex-shrink-0 accent-[#B52F3A]" checked={addonIds.includes(a.id)}
-                onChange={(e) => onAddons(e.target.checked ? [...addonIds, a.id] : addonIds.filter((x) => x !== a.id))} />
-              <span className="flex-1">{nameOfAddon(a, lang)}{a.availableUntil && <small className="block text-xs" style={{ color: C.muted }}>{t.until} {shortDay(a.availableUntil, lang)}</small>}</span>
-              <span>+{baht(a.price)}</span>
-            </label>
-          ))}
+        <details className="group mt-3 rounded-2xl border-2" style={pickStyle(picked.length > 0)}>
+          <summary className="flex items-center gap-3 min-h-16 px-3 py-2.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <span className="w-10 h-10 rounded-full grid place-items-center text-white flex-shrink-0" style={{ background: C.red }} aria-hidden="true">
+              {picked.length > 0 ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
+            </span>
+            <span className="flex-1 min-w-0">
+              <b className="block text-base font-semibold">{t.addons}</b>
+              <span className="block text-[13px] truncate" style={{ color: C.muted }}>{(picked.length > 0 ? picked : addons).map((a) => nameOfAddon(a, lang)).join(", ")}</span>
+            </span>
+            {picked.length > 0 && <b className="font-semibold flex-shrink-0">+{baht(picked.reduce((n, a) => n + a.price, 0))}</b>}
+            <ChevronDown className="w-5 h-5 flex-shrink-0 transition-transform group-open:rotate-180" style={{ color: C.red }} aria-hidden="true" />
+          </summary>
+          <div className="px-3 pb-3 space-y-2">
+            {addons.map((a) => {
+              const on = addonIds.includes(a.id);
+              return (
+                <label key={a.id} className="flex items-center gap-3 min-h-14 rounded-xl border-2 px-3 py-2 text-[15px] cursor-pointer" style={{ borderColor: on ? C.red : C.line, background: "white" }}>
+                  <input type="checkbox" className="w-5 h-5 flex-shrink-0 accent-[#B52F3A]" checked={on}
+                    onChange={(e) => onAddons(e.target.checked ? [...addonIds, a.id] : addonIds.filter((x) => x !== a.id))} />
+                  <span className="flex-1">{nameOfAddon(a, lang)}{a.availableUntil && <small className="block text-xs" style={{ color: C.muted }}>{t.until} {shortDay(a.availableUntil, lang)}</small>}</span>
+                  <b className="font-semibold">+{baht(a.price)}</b>
+                </label>
+              );
+            })}
+          </div>
         </details>
       )}
     </>
