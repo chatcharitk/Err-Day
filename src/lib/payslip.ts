@@ -87,9 +87,9 @@ function assemble({ staff, payouts, shifts, attendance, bookings, salary, sso, m
   const base = staff.filter(s => s.baseSatang > 0).sort((a, b) => shiftCount(b.id) - shiftCount(a.id))[0];
   if (base?.payType === "MONTHLY_SALARY") {
     lines.push({ kind: "BASE", label: "เงินเดือน", amountSatang: base.baseSatang });
-  } else if (base?.payType === "DAILY_WAGE") {
+  } else if (base) {
     const days = new Set([...shifts.map(s => day(s.date)), ...attendance.map(a => day(a.date))].filter(d => !upTo || d <= upTo)).size;
-    lines.push({ kind: "BASE", label: `ค่าแรงรายวัน ${days} วัน × ฿${baht(base.baseSatang)}`, amountSatang: base.baseSatang * days });
+    lines.push({ kind: "BASE", label: `${base.payType === "PART_TIME" ? "ค่าแรงพาร์ทไทม์" : "ค่าแรงรายวัน"} ${days} วัน × ฿${baht(base.baseSatang)}`, amountSatang: base.baseSatang * days });
   }
 
   // Confirmed daily payroll only. PAID rows carry their frozen commission/OT.

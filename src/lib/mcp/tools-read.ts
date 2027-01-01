@@ -9,6 +9,7 @@ import { addonsOfferedWhere, serviceOfferedOn } from "@/lib/addon-availability";
 import { serviceMemberRate } from "@/lib/member-pricing";
 import { findCustomerPackagesForAdmin, isNoExpiryDate } from "@/lib/packages";
 import { bangkokTodayStr } from "@/lib/payroll";
+import { PAY_TYPES } from "@/lib/payslip-shared";
 import { buildBoard, earliestStart, freeStarts, hhmm, rangesText } from "@/lib/plan-board";
 import { getServicePromotion, resolveServicePrice } from "@/lib/promotions";
 import { staffOverview } from "@/lib/staff-profile";
@@ -327,7 +328,7 @@ export const READ_TOOLS = [
           name: p.name, branches: p.branchIds.map(id => bs.find(b => b.id === id)?.name), status: STATUS_META[p.status].label,
           today: p.today.map(t => ({ branch: t.branch, shift: t.shift, in: hm(t.clockIn), out: hm(t.clockOut) })), next_day_off: p.nextOff,
           month: { days_worked: p.month.days, late_days: p.month.lateDays, missing_clock_records: p.month.missing, ot_hours: p.month.otHours },
-          pay: p.pay && { type: p.pay.payType === "DAILY_WAGE" ? "รายวัน" : "รายเดือน", base_baht: baht(p.pay.baseSatang), this_month: p.pay.balance && {
+          pay: p.pay && { type: PAY_TYPES[p.pay.payType], base_baht: baht(p.pay.baseSatang), this_month: p.pay.balance && {
             earned_baht: baht(p.pay.balance.totalSatang), paid_baht: baht(p.pay.balance.paidSatang), left_to_pay_baht: baht(p.pay.balance.remainingSatang),
           } },
         })),

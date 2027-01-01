@@ -5,7 +5,7 @@ import { numberIn } from "@/lib/finance-math";
 import { jsonSnapshot } from "@/lib/finance-audit";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { PAY_CADENCES } from "@/lib/payslip-shared";
+import { PAY_CADENCES, PAY_TYPES } from "@/lib/payslip-shared";
 import { parseSsoSetting, type SsoSetting } from "@/lib/sso";
 import { setSso, ssoOf, ssoSettings } from "@/lib/sso-enrolled";
 import { personRowIds, mainRowOf, personFieldsOf } from "@/lib/staff-person";
@@ -34,7 +34,7 @@ export async function PATCH(
     if (normalWorkMinutes !== undefined) numberIn(normalWorkMinutes, "ชั่วโมงปกติ", 1, 1440);
     if (baseSatang !== undefined) numberIn(baseSatang, "ฐานเงิน");
     if (otRateSatang !== undefined && otRateSatang !== null && otRateSatang !== "") numberIn(otRateSatang, "เรต OT");
-    if (payType !== undefined && payType !== "MONTHLY_SALARY" && payType !== "DAILY_WAGE") {
+    if (payType !== undefined && !Object.hasOwn(PAY_TYPES, payType)) {
       return NextResponse.json({ error: "invalid payType" }, { status: 400 });
     }
     if (payCadence !== undefined && !Object.hasOwn(PAY_CADENCES, payCadence)) {

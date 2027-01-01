@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, Phone, Trash2 } from "lucide-react";
 import type { ProfileLog, StaffProfileData } from "@/lib/staff-profile";
-import { PAY_CADENCES } from "@/lib/payslip-shared";
+import { PAY_CADENCES, PAY_TYPES, paidPerDay } from "@/lib/payslip-shared";
 import { ssoCeiling } from "@/lib/sso";
 import { daysWithoutShift } from "@/lib/staff-status";
 import BalanceCard from "./BalanceCard";
@@ -233,7 +233,7 @@ function PayCard({ d, pay }: { d: StaffProfileData; pay: Pay }) {
       {edit ? <PayForm d={d} pay={pay} onClose={() => setEdit(false)} /> : (
         <>
           <p className="text-2xl font-semibold tabular-nums mb-1" style={pay.baseSatang > 0 ? undefined : { color: WARN }}>{payLabel(pay)}</p>
-          <Row label="ประเภท">{pay.payType === "DAILY_WAGE" ? "รายวัน" : "เงินเดือน"} · จ่าย{PAY_CADENCES[pay.payCadence]}</Row>
+          <Row label="ประเภท">{PAY_TYPES[pay.payType]} · จ่าย{PAY_CADENCES[pay.payCadence]}</Row>
           <Row label="OT ต่อชั่วโมง">{baht(pay.otPerHourSatang)}{pay.otRateSatang != null && <span style={{ color: MUTED }}> (กำหนดเอง)</span>}</Row>
           <Row label="มาทำงานวันหยุด">+{baht(pay.holidaySatang)}</Row>
           <Row label="ชั่วโมงปกติต่อวัน">{hrs(pay.normalWorkMinutes / 60)} ชม.</Row>
@@ -287,7 +287,7 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
       <div className="grid grid-cols-2 gap-3">
         <label className={L} style={{ color: MUTED }}>ประเภท
           <select value={payType} onChange={e => setPayType(e.target.value as Pay["payType"])} className={`${inputCls} mt-1`} style={st}>
-            <option value="MONTHLY_SALARY">เงินเดือน</option><option value="DAILY_WAGE">รายวัน</option>
+            {Object.entries(PAY_TYPES).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
         </label>
         <label className={L} style={{ color: MUTED }}>รอบจ่าย
@@ -295,7 +295,7 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
             {Object.entries(PAY_CADENCES).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
         </label>
-        <label className={L} style={{ color: MUTED }}>ฐาน (บาท{payType === "DAILY_WAGE" ? "/วัน" : "/เดือน"})
+        <label className={L} style={{ color: MUTED }}>ฐาน (บาท{paidPerDay(payType) ? "/วัน" : "/เดือน"})
           <input inputMode="decimal" value={base} onChange={e => setBase(e.target.value)} className={`${inputCls} mt-1`} style={st} />
         </label>
         <label className={L} style={{ color: MUTED }}>ชั่วโมงปกติ/วัน
@@ -341,7 +341,7 @@ function Earnings({ d, pay }: { d: StaffProfileData; pay: Pay }) {
             <span>รวม</span><span>{baht(total)}</span>
           </div>
           <p className="text-xs mt-1.5" style={{ color: MUTED }}>
-            {pay.payType === "DAILY_WAGE" ? "ค่าแรงนับถึงวันนี้" : "ฐานคิดเต็มเดือน"} ส่วนที่เหลือนับเฉพาะวันที่กดจ่ายแล้ว{pay.lines.some(l => l.kind === "DEDUCTION") ? "" : " ยังไม่หักอะไร"}
+            {paidPerDay(pay.payType) ? "ค่าแรงนับถึงวันนี้" : "ฐานคิดเต็มเดือน"} ส่วนที่เหลือนับเฉพาะวันที่กดจ่ายแล้ว{pay.lines.some(l => l.kind === "DEDUCTION") ? "" : " ยังไม่หักอะไร"}
             {pay.pendingDays > 0 && <span style={{ color: WARN }}> · ยังไม่รวม {pay.pendingDays} วันที่รอจ่าย</span>}
           </p>
         </>

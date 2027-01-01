@@ -7,6 +7,11 @@ import { SSO_MAX_TYPED, ssoLine } from "@/lib/sso";
 export type PayslipLineKind =
   | "BASE" | "COMMISSION" | "OT" | "TIP" | "TRAVEL" | "ADJUSTMENT" | "OTHER" | "DEDUCTION";
 
+/** ประเภท: what the base pay figure means. Everything but a salary is paid per day worked. */
+export const PAY_TYPES = { MONTHLY_SALARY: "เงินเดือน", DAILY_WAGE: "รายวัน", PART_TIME: "พาร์ทไทม์" } as const;
+export type PayTypeKey = keyof typeof PAY_TYPES;
+export const paidPerDay = (payType: string) => payType !== "MONTHLY_SALARY";
+
 /** รอบจ่าย: how often the base pay is handed over. */
 export const PAY_CADENCES = { MONTHLY: "รายเดือน", WEEKLY: "รายสัปดาห์", DAILY: "รายวัน" } as const;
 export type PayCadenceKey = keyof typeof PAY_CADENCES;

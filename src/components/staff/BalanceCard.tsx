@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Plus } from "lucide-react";
-import { isAdvance } from "@/lib/payslip-shared";
+import { isAdvance, paidPerDay } from "@/lib/payslip-shared";
 import type { StaffProfileData } from "@/lib/staff-profile";
 import { BORDER, MUTED, PRIMARY, TEXT, WARN, baht, dateTh, inputCls, send } from "./ui";
 
@@ -55,7 +55,7 @@ export default function BalanceCard({ d, pay, expensesPath }: { d: StaffProfileD
         ))}
       </div>
       <p className="text-xs mt-1" style={{ color: MUTED }}>
-        {pay.payType === "DAILY_WAGE" && !pay.fromSlip ? "ค่าแรงรายวันนับถึงวันนี้" : "คิดจากฐานเต็มเดือน"}
+        {paidPerDay(pay.payType) && !pay.fromSlip ? "ค่าแรงนับวันที่มีกะถึงวันนี้" : "คิดจากฐานเต็มเดือน"}
         {pay.pendingDays > 0 && ` · ยังไม่รวมคอม/OT ของ ${pay.pendingDays} วันที่รอจ่าย`}
       </p>
 

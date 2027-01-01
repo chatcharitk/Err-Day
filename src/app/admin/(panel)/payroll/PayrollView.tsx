@@ -9,7 +9,7 @@ import SettingsTab, {
   type ServiceCfg,
   type AddonCfg,
 } from "./PayrollSettings";
-import { PAY_CADENCES } from "@/lib/payslip-shared";
+import { PAY_CADENCES, paidPerDay } from "@/lib/payslip-shared";
 import CommissionEditor from "@/components/CommissionEditor";
 import FinanceHistory from "@/components/FinanceHistory";
 import { buildAllBranchesSummary, buildDailySummary } from "@/lib/payroll-summary";
@@ -463,7 +463,7 @@ function DailyReview({
         </span>
       </h2>
       <p className={css.muted}>
-        ฐาน{r.payType === "DAILY_WAGE" ? "ค่าแรง/วัน" : "เงินเดือน"}{" "}
+        ฐาน{r.payType === "PART_TIME" ? "พาร์ทไทม์/วัน" : paidPerDay(r.payType) ? "ค่าแรง/วัน" : "เงินเดือน"}{" "}
         {money(r.baseSatang)} · จ่ายฐานเงินแยกตามรอบ{" "}
         {PAY_CADENCES[r.payCadence].replace("ราย", "")}
         {r.payCadence === "DAILY" && r.holidayDaySatang > 0 && ` (วันละ ${money(r.holidayDaySatang)})`}
@@ -615,7 +615,7 @@ function DailyReview({
           </button>
           <span className={css.muted}>
             มาทำงานในวันหยุดของตัวเอง → เพิ่ม 1 แรง (
-            {r.payType === "DAILY_WAGE" ? "ค่าแรง 1 วัน" : "เงินเดือน ÷ 30"} ={" "}
+            {paidPerDay(r.payType) ? "ค่าแรง 1 วัน" : "เงินเดือน ÷ 30"} ={" "}
             {money(r.holidayDaySatang)}) และยังได้ OT ชั่วโมงที่เกินตามปกติ
           </span>
         </div>

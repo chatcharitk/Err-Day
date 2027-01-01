@@ -132,7 +132,7 @@ model Staff {
   lastLoginAt    DateTime?
   /// ── Payroll config ──────────────────────────────────────────────────────
   /// How base pay is defined. MONTHLY_SALARY → baseSatang is a monthly salary;
-  /// DAILY_WAGE → baseSatang is paid per day worked.
+  /// DAILY_WAGE and PART_TIME → baseSatang is a flat amount per day worked.
   payType        StaffPayType   @default(MONTHLY_SALARY)
   /// Base pay in satang (monthly salary OR daily wage, per payType). 0 = unset.
   baseSatang     Int            @default(0)
@@ -996,6 +996,7 @@ enum NotificationStatus {
 enum StaffPayType {
   MONTHLY_SALARY
   DAILY_WAGE
+  PART_TIME
 }
 
 enum PayCadence {

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/admin-auth";
 import { payrollReport } from "@/lib/payroll-report";
+import { paidPerDay } from "@/lib/payslip-shared";
 import PayrollReportActions from "@/components/PayrollReportActions";
 import css from "@/components/Finance.module.css";
 export const dynamic = "force-dynamic";
@@ -55,7 +56,7 @@ export default async function ReportPage({
         <section key={p.id} style={{ marginTop: 24 }}>
           <h2>{p.name}</h2>
           <p>
-            ฐาน{p.payType === "DAILY_WAGE" ? "ค่าแรง/วัน" : "เงินเดือน"}{" "}
+            ฐาน{paidPerDay(p.payType) ? "ค่าแรง/วัน" : "เงินเดือน"}{" "}
             ปัจจุบัน {money(p.baseSatang)} · แสดงเป็นข้อมูลอ้างอิง จ่ายแยกตามรอบ
           </p>
           <div className={css.tableWrap}>

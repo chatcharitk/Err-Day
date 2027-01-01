@@ -1,3 +1,4 @@
+import { paidPerDay } from "@/lib/payslip-shared";
 import { STATUS_META, type TodayStatus } from "@/lib/staff-status";
 
 export const PRIMARY = "#8B1D24", TEXT = "#3B2A24", MUTED = "#765D50", BORDER = "#E8D8CC", SOFT = "#FBF5F0", WARN = "#B42318";
@@ -9,7 +10,7 @@ export const hm = (iso: string | null) => (iso ? new Date(Date.parse(iso) + 7 * 
 export const dateTh = (ymd: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
   new Date(ymd + "T12:00:00Z").toLocaleDateString("th-TH", { timeZone: "UTC", ...opts });
 export const payLabel = (p: { payType: string; baseSatang: number }) =>
-  p.baseSatang > 0 ? `${baht(p.baseSatang)}${p.payType === "DAILY_WAGE" ? "/วัน" : "/เดือน"}` : "ยังไม่ได้ตั้ง";
+  p.baseSatang > 0 ? `${baht(p.baseSatang)}${paidPerDay(p.payType) ? "/วัน" : "/เดือน"}` : "ยังไม่ได้ตั้ง";
 
 export function Avatar({ name, url, size = 44, status }: { name: string; url: string | null; size?: number; status?: TodayStatus }) {
   return (

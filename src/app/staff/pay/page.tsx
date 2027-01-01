@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentStaffPerson } from "@/lib/staff-auth";
 import { bangkokTodayStr } from "@/lib/payroll";
-import { monthLabelTh } from "@/lib/payslip-shared";
+import { monthLabelTh, PAY_TYPES, paidPerDay } from "@/lib/payslip-shared";
 import { staffPayDays, payDayTotal, type PayDay } from "@/lib/staff-pay-detail";
 import ReportButton from "./ReportButton";
 import StaffHeader from "../StaffHeader";
@@ -101,7 +101,7 @@ export default async function StaffPayPage({ searchParams }: { searchParams: Pro
           ))}
           {base && (
             <p className="text-xs mt-2 pt-2" style={{ color: MUTED, borderTop: `1px solid ${BORDER}` }}>
-              {base.payType === "DAILY_WAGE" ? `ค่าแรงรายวัน ${money(base.baseSatang)}/วัน` : `เงินเดือน ${money(base.baseSatang)}`}
+              {paidPerDay(base.payType) ? `ค่าแรง${PAY_TYPES[base.payType]} ${money(base.baseSatang)}/วัน` : `เงินเดือน ${money(base.baseSatang)}`}
               {" "}— แสดงในสลิปเงินเดือนตอนสิ้นเดือน
             </p>
           )}

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma, Staff } from "@/generated/prisma/client";
 import { lineEarnings } from "@/lib/commission-rules";
 import { COMMISSION_LINES } from "@/lib/commission";
+import { paidPerDay } from "@/lib/payslip-shared";
 import { validDay, workMinutes, countedTimes, shiftWindowOf, autoOtHours, type CountedTimes } from "@/lib/finance-math";
 
 type DB = Prisma.TransactionClient;
@@ -13,7 +14,7 @@ export function otRatePerHourSatang(s: PayConfig): number {
     s.otRateSatang ??
     (s.baseSatang <= 0
       ? 0
-      : s.baseSatang / (s.payType === "DAILY_WAGE" ? 8 : 240))
+      : s.baseSatang / (paidPerDay(s.payType) ? 8 : 240))
   );
 }
 export function otPaySatang(s: PayConfig, hours: number): number {
@@ -26,7 +27,7 @@ export function otPaySatang(s: PayConfig, hours: number): number {
  */
 export function holidayPaySatang(s: Pick<Staff, "payType" | "baseSatang">): number {
   if (s.baseSatang <= 0) return 0;
-  return s.payType === "DAILY_WAGE" ? s.baseSatang : Math.round(s.baseSatang / 30);
+  return paidPerDay(s.payType) ? s.baseSatang : Math.round(s.baseSatang / 30);
 }
 export const HOLIDAY_OT_LABEL = "OT วันหยุด (+1 แรง)";
 export function bangkokDayRange(day: string) {

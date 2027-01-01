@@ -2,12 +2,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
-import { PAY_CADENCES, type PayCadenceKey } from "@/lib/payslip-shared";
+import { PAY_CADENCES, PAY_TYPES, paidPerDay, type PayCadenceKey, type PayTypeKey } from "@/lib/payslip-shared";
 const PRIMARY = "#8B1D24",
   TEXT = "#3B2A24",
   MUTED = "#765d50",
   BORDER = "#E8D8CC";
-type PayType = "MONTHLY_SALARY" | "DAILY_WAGE";
+type PayType = PayTypeKey;
 type Cadence = PayCadenceKey;
 interface Branch {
   id: string;
@@ -142,7 +142,7 @@ function StaffPayRow({ staff }: { staff: StaffCfg }) {
       ? Math.round(Number(rateBaht) * 100)
       : baseSatang <= 0
         ? 0
-        : baseSatang / (payType === "DAILY_WAGE" ? 8 : 240);
+        : baseSatang / (paidPerDay(payType) ? 8 : 240);
   const dirty =
     payType !== staff.payType ||
     baseSatang !== staff.baseSatang ||
@@ -197,8 +197,7 @@ function StaffPayRow({ staff }: { staff: StaffCfg }) {
         className="text-sm px-2 py-1.5 rounded-lg border bg-white"
         style={{ borderColor: BORDER, color: TEXT, width: "auto", minHeight: 36 }}
       >
-        <option value="MONTHLY_SALARY">เงินเดือน</option>
-        <option value="DAILY_WAGE">รายวัน</option>
+        {Object.entries(PAY_TYPES).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
       </select>
       <div className="flex items-center gap-1">
         <span className="text-xs" style={{ color: MUTED }}>
@@ -213,7 +212,7 @@ function StaffPayRow({ staff }: { staff: StaffCfg }) {
           style={{ borderColor: BORDER, color: TEXT, width: 112, minHeight: 36, flex: "none" }}
         />
         <span className="text-[11px]" style={{ color: MUTED }}>
-          {payType === "DAILY_WAGE" ? "/วัน" : "/เดือน"}
+          {paidPerDay(payType) ? "/วัน" : "/เดือน"}
         </span>
       </div>
       <select
@@ -254,8 +253,11 @@ function StaffPayRow({ staff }: { staff: StaffCfg }) {
       <button
         onClick={save}
         disabled={!dirty || saving}
-        className="ml-auto text-xs px-3 py-1.5 rounded-lg text-white inline-flex items-center gap-1 disabled:opacity-40"
-        style={{ background: PRIMARY }}
+        className="ml-auto text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1 font-medium"
+        // Inline colours: the page's own button style beats the text utilities.
+        style={dirty || saving
+          ? { background: PRIMARY, borderColor: PRIMARY, color: "white", opacity: 1 }
+          : { background: "#F7EEE6", borderColor: BORDER, color: saved ? "#166534" : MUTED, opacity: 1 }}
       >
         {saving ? (
           <Loader2 size={12} className="animate-spin" />

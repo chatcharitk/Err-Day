@@ -8,7 +8,7 @@ import { prisma } from "./prisma";
 import { BRANCH_ORDER } from "@/lib/branch-order";
 import { attendanceLog, type AttendanceLogRow } from "./attendance-log";
 import { bangkokMonthRange, bangkokTodayStr, holidayPaySatang, otRatePerHourSatang } from "./payroll";
-import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayCadenceKey, type PayslipLine, type SalaryPayment } from "./payslip";
+import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayCadenceKey, type PayslipLine, type PayTypeKey, type SalaryPayment } from "./payslip";
 import { mainRowOf, personKeyOf, personRowIds } from "./staff-person";
 import type { SsoSetting } from "./sso";
 import { ssoOf, ssoSettings } from "./sso-enrolled";
@@ -44,7 +44,7 @@ export interface StaffOverviewRow {
   nextOff: string | null;
   month: { days: number; lateDays: number; missing: number; otHours: number };
   /** Null for an admin who may not see pay. */
-  pay: { payType: "MONTHLY_SALARY" | "DAILY_WAGE"; baseSatang: number; balance: PayBalance | null } | null;
+  pay: { payType: PayTypeKey; baseSatang: number; balance: PayBalance | null } | null;
 }
 
 const logFor = (branchId: string, from: string, to: string, staffId = "") =>
@@ -185,7 +185,7 @@ export interface StaffProfileData {
   shifts: ProfileShift[];
   logs: ProfileLog[];
   pay: {
-    payType: "MONTHLY_SALARY" | "DAILY_WAGE";
+    payType: PayTypeKey;
     baseSatang: number;
     payCadence: PayCadenceKey;
     otRateSatang: number | null;
