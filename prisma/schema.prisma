@@ -1001,6 +1001,7 @@ enum StaffPayType {
 enum PayCadence {
   MONTHLY
   WEEKLY
+  DAILY
 }
 
 enum PayoutStatus {

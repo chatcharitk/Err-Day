@@ -2,12 +2,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
+import { PAY_CADENCES, type PayCadenceKey } from "@/lib/payslip-shared";
 const PRIMARY = "#8B1D24",
   TEXT = "#3B2A24",
   MUTED = "#765d50",
   BORDER = "#E8D8CC";
 type PayType = "MONTHLY_SALARY" | "DAILY_WAGE";
-type Cadence = "MONTHLY" | "WEEKLY";
+type Cadence = PayCadenceKey;
 interface Branch {
   id: string;
   name: string;
@@ -221,8 +222,7 @@ function StaffPayRow({ staff }: { staff: StaffCfg }) {
         className="text-sm px-2 py-1.5 rounded-lg border bg-white"
         style={{ borderColor: BORDER, color: TEXT, width: "auto", minHeight: 36 }}
       >
-        <option value="MONTHLY">จ่ายรายเดือน</option>
-        <option value="WEEKLY">จ่ายรายสัปดาห์</option>
+        {Object.entries(PAY_CADENCES).map(([v, label]) => <option key={v} value={v}>จ่าย{label}</option>)}
       </select>
       <label>
         ชั่วโมงปกติ/วัน

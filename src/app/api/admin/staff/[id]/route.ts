@@ -5,6 +5,7 @@ import { numberIn } from "@/lib/finance-math";
 import { jsonSnapshot } from "@/lib/finance-audit";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
+import { PAY_CADENCES } from "@/lib/payslip-shared";
 import { parseSsoSetting, type SsoSetting } from "@/lib/sso";
 import { setSso, ssoOf, ssoSettings } from "@/lib/sso-enrolled";
 import { personRowIds, mainRowOf, personFieldsOf } from "@/lib/staff-person";
@@ -36,7 +37,7 @@ export async function PATCH(
     if (payType !== undefined && payType !== "MONTHLY_SALARY" && payType !== "DAILY_WAGE") {
       return NextResponse.json({ error: "invalid payType" }, { status: 400 });
     }
-    if (payCadence !== undefined && payCadence !== "MONTHLY" && payCadence !== "WEEKLY") {
+    if (payCadence !== undefined && !Object.hasOwn(PAY_CADENCES, payCadence)) {
       return NextResponse.json({ error: "invalid payCadence" }, { status: 400 });
     }
 

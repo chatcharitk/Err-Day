@@ -8,7 +8,7 @@ import { prisma } from "./prisma";
 import { BRANCH_ORDER } from "@/lib/branch-order";
 import { attendanceLog, type AttendanceLogRow } from "./attendance-log";
 import { bangkokMonthRange, bangkokTodayStr, holidayPaySatang, otRatePerHourSatang } from "./payroll";
-import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayslipLine, type SalaryPayment } from "./payslip";
+import { buildPayslipDrafts, payBalance, slipIsFinal, type PayBalance, type PayCadenceKey, type PayslipLine, type SalaryPayment } from "./payslip";
 import { mainRowOf, personKeyOf, personRowIds } from "./staff-person";
 import type { SsoSetting } from "./sso";
 import { ssoOf, ssoSettings } from "./sso-enrolled";
@@ -187,7 +187,7 @@ export interface StaffProfileData {
   pay: {
     payType: "MONTHLY_SALARY" | "DAILY_WAGE";
     baseSatang: number;
-    payCadence: "MONTHLY" | "WEEKLY";
+    payCadence: PayCadenceKey;
     otRateSatang: number | null;
     otPerHourSatang: number;
     holidaySatang: number;

@@ -7,6 +7,10 @@ import { SSO_MAX_TYPED, ssoLine } from "@/lib/sso";
 export type PayslipLineKind =
   | "BASE" | "COMMISSION" | "OT" | "TIP" | "TRAVEL" | "ADJUSTMENT" | "OTHER" | "DEDUCTION";
 
+/** รอบจ่าย: how often the base pay is handed over. */
+export const PAY_CADENCES = { MONTHLY: "รายเดือน", WEEKLY: "รายสัปดาห์", DAILY: "รายวัน" } as const;
+export type PayCadenceKey = keyof typeof PAY_CADENCES;
+
 export interface PayslipLine {
   kind: PayslipLineKind;
   label: string;

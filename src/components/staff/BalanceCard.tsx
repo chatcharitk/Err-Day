@@ -19,6 +19,10 @@ export default function BalanceCard({ d, pay, expensesPath }: { d: StaffProfileD
   const b = pay.balance;
   if (!b) return null;
   const month = dateTh(d.month + "-01", { month: "long" });
+  // Paid every day: offer today's wage until it has been recorded.
+  const daily = pay.payCadence === "DAILY" && d.month === d.today.slice(0, 7);
+  const paidToday = daily && pay.payments.some(p => (p.paidDate ?? p.date) === d.today && !isAdvance(p.notes));
+  const wage = daily && !paidToday ? Math.max(0, Math.min(pay.holidaySatang, b.remainingSatang)) : 0;
   const over = b.remainingSatang < 0;
   const unset = pay.baseSatang <= 0 && !pay.fromSlip;
   const line = "flex items-baseline justify-between gap-4 py-1.5 text-sm";
@@ -55,24 +59,25 @@ export default function BalanceCard({ d, pay, expensesPath }: { d: StaffProfileD
         {pay.pendingDays > 0 && ` · ยังไม่รวมคอม/OT ของ ${pay.pendingDays} วันที่รอจ่าย`}
       </p>
 
-      {adding ? <PaymentForm d={d} remaining={unset ? null : b.remainingSatang} onClose={() => setAdding(false)} /> : (
+      {paidToday && <p className="text-sm mt-2" style={{ color: PRIMARY }}>✓ จ่ายค่าแรงวันนี้แล้ว</p>}
+      {adding ? <PaymentForm d={d} remaining={unset ? null : b.remainingSatang} wage={wage} onClose={() => setAdding(false)} /> : (
         <button onClick={() => setAdding(true)} className="mt-3 w-full h-10 rounded-xl text-sm font-medium text-white inline-flex items-center justify-center gap-1.5" style={{ background: PRIMARY }}>
-          <Plus className="w-4 h-4" /> บันทึกเบิก / จ่ายเงิน
+          <Plus className="w-4 h-4" /> {wage > 0 ? `จ่ายค่าแรงวันนี้ ${baht(wage)}` : "บันทึกเบิก / จ่ายเงิน"}
         </button>
       )}
     </section>
   );
 }
 
-function PaymentForm({ d, remaining, onClose }: { d: StaffProfileData; remaining: number | null; onClose: () => void }) {
+function PaymentForm({ d, remaining, wage, onClose }: { d: StaffProfileData; remaining: number | null; /** Today's wage to fill in; 0 = none. */ wage: number; onClose: () => void }) {
   const router = useRouter();
   // One id per form: a double tap or a retry can't record the money twice.
   const [requestId] = useState(() => crypto.randomUUID());
-  const [kind, setKind] = useState<"ADVANCE" | "SALARY">(d.month === d.today.slice(0, 7) ? "ADVANCE" : "SALARY");
-  const [method, setMethod] = useState<"TRANSFER" | "CASH">("TRANSFER");
-  const [amount, setAmount] = useState("");
+  const [kind, setKind] = useState<"ADVANCE" | "SALARY">(!wage && d.month === d.today.slice(0, 7) ? "ADVANCE" : "SALARY");
+  const [method, setMethod] = useState<"TRANSFER" | "CASH">(wage ? "CASH" : "TRANSFER");
+  const [amount, setAmount] = useState(wage ? String(wage / 100) : "");
   const [paidDate, setPaidDate] = useState(d.today);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(wage ? `ค่าแรง ${dayTh(d.today)}` : "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const value = Number(amount.replace(/,/g, ""));
@@ -95,7 +100,7 @@ function PaymentForm({ d, remaining, onClose }: { d: StaffProfileData; remaining
   const L = "block text-xs", st = { borderColor: BORDER, color: TEXT };
   return (
     <form onSubmit={submit} className="mt-3 pt-3 border-t space-y-3" style={{ borderColor: BORDER }}>
-      <Choice value={kind} onChange={setKind} options={[["ADVANCE", "เบิกล่วงหน้า"], ["SALARY", "จ่ายเงินเดือน"]]} />
+      <Choice value={kind} onChange={setKind} options={[["ADVANCE", "เบิกล่วงหน้า"], ["SALARY", "จ่ายเงินเดือน / ค่าแรง"]]} />
       <div className="grid grid-cols-2 gap-3">
         <label className={L} style={{ color: MUTED }}>จำนวนเงิน (บาท)
           <input autoFocus inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} className={`${inputCls} mt-1`} style={st} />

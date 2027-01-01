@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, Phone, Trash2 } from "lucide-react";
 import type { ProfileLog, StaffProfileData } from "@/lib/staff-profile";
+import { PAY_CADENCES } from "@/lib/payslip-shared";
 import { ssoCeiling } from "@/lib/sso";
 import { daysWithoutShift } from "@/lib/staff-status";
 import BalanceCard from "./BalanceCard";
@@ -232,7 +233,7 @@ function PayCard({ d, pay }: { d: StaffProfileData; pay: Pay }) {
       {edit ? <PayForm d={d} pay={pay} onClose={() => setEdit(false)} /> : (
         <>
           <p className="text-2xl font-semibold tabular-nums mb-1" style={pay.baseSatang > 0 ? undefined : { color: WARN }}>{payLabel(pay)}</p>
-          <Row label="ประเภท">{pay.payType === "DAILY_WAGE" ? "รายวัน" : "เงินเดือน"} · จ่าย{pay.payCadence === "WEEKLY" ? "รายสัปดาห์" : "รายเดือน"}</Row>
+          <Row label="ประเภท">{pay.payType === "DAILY_WAGE" ? "รายวัน" : "เงินเดือน"} · จ่าย{PAY_CADENCES[pay.payCadence]}</Row>
           <Row label="OT ต่อชั่วโมง">{baht(pay.otPerHourSatang)}{pay.otRateSatang != null && <span style={{ color: MUTED }}> (กำหนดเอง)</span>}</Row>
           <Row label="มาทำงานวันหยุด">+{baht(pay.holidaySatang)}</Row>
           <Row label="ชั่วโมงปกติต่อวัน">{hrs(pay.normalWorkMinutes / 60)} ชม.</Row>
@@ -291,7 +292,7 @@ function PayForm({ d, pay, onClose }: { d: StaffProfileData; pay: Pay; onClose: 
         </label>
         <label className={L} style={{ color: MUTED }}>รอบจ่าย
           <select value={cadence} onChange={e => setCadence(e.target.value as Pay["payCadence"])} className={`${inputCls} mt-1`} style={st}>
-            <option value="MONTHLY">รายเดือน</option><option value="WEEKLY">รายสัปดาห์</option>
+            {Object.entries(PAY_CADENCES).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
         </label>
         <label className={L} style={{ color: MUTED }}>ฐาน (บาท{payType === "DAILY_WAGE" ? "/วัน" : "/เดือน"})

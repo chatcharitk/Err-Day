@@ -9,6 +9,7 @@ import SettingsTab, {
   type ServiceCfg,
   type AddonCfg,
 } from "./PayrollSettings";
+import { PAY_CADENCES } from "@/lib/payslip-shared";
 import CommissionEditor from "@/components/CommissionEditor";
 import FinanceHistory from "@/components/FinanceHistory";
 import { buildAllBranchesSummary, buildDailySummary } from "@/lib/payroll-summary";
@@ -464,7 +465,8 @@ function DailyReview({
       <p className={css.muted}>
         ฐาน{r.payType === "DAILY_WAGE" ? "ค่าแรง/วัน" : "เงินเดือน"}{" "}
         {money(r.baseSatang)} · จ่ายฐานเงินแยกตามรอบ{" "}
-        {r.payCadence === "WEEKLY" ? "สัปดาห์" : "เดือน"}
+        {PAY_CADENCES[r.payCadence].replace("ราย", "")}
+        {r.payCadence === "DAILY" && r.holidayDaySatang > 0 && ` (วันละ ${money(r.holidayDaySatang)})`}
       </p>
       {paid && (
         <p className={css.muted}>
