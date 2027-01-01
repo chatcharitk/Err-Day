@@ -9,6 +9,7 @@ import { PAY_CADENCES, PAY_TYPES, paidPerDay } from "@/lib/payslip-shared";
 import { ssoCeiling } from "@/lib/sso";
 import { daysWithoutShift } from "@/lib/staff-status";
 import BalanceCard from "./BalanceCard";
+import { ClockForm } from "./ClockEditor";
 import ShiftCalendar from "./ShiftCalendar";
 import { Avatar, BORDER, MUTED, PRIMARY, SOFT, StatusPill, TEXT, WARN, baht, dateTh, hm, hrs, inputCls, payLabel, send } from "./ui";
 
@@ -84,7 +85,7 @@ export default function StaffProfile({ data: d, basePath }: { data: StaffProfile
           <Stats d={d} />
           {/* key: a new month or a refreshed plan starts with nothing selected */}
           <ShiftCalendar key={d.month} d={d} />
-          <TimeLog logs={d.logs} future={d.month > thisMonth} />
+          <TimeLog key={d.month} d={d} future={d.month > thisMonth} />
         </div>
         <div className="space-y-4 min-w-0">
           {d.pay && <div className={`space-y-4 ${on("pay")}`}><BalanceCard key={d.month} d={d} pay={d.pay} expensesPath={basePath.replace(/staff$/, "expenses")} /><PayCard d={d} pay={d.pay} /><Earnings d={d} pay={d.pay} /></div>}
@@ -185,11 +186,16 @@ function logNotes(r: ProfileLog): { text: string; warn: boolean }[] {
   return out;
 }
 
-function TimeLog({ logs, future }: { logs: ProfileLog[]; future: boolean }) {
+function TimeLog({ d, future }: { d: StaffProfileData; future: boolean }) {
+  const logs = d.logs;
   const [all, setAll] = useState(false);
+  /** "staffId|date" of the row being edited, or "new". */
+  const [edit, setEdit] = useState("");
+  const close = () => setEdit("");
   const rows = all ? logs : logs.slice(0, 10);
   return (
-    <Card title="เวลาเข้า–ออกงาน">
+    <Card title="เวลาเข้า–ออกงาน" action={!future && d.rows.length > 0 && edit !== "new" && <EditBtn onClick={() => setEdit("new")}>เพิ่มเวลา</EditBtn>}>
+      {edit === "new" && <NewClock d={d} onClose={close} />}
       {logs.length === 0 ? (
         <p className="py-6 text-center text-sm" style={{ color: MUTED }}>{future ? "ยังไม่ถึงเดือนนี้" : "ไม่มีข้อมูลเวลาในเดือนนี้"}</p>
       ) : (
@@ -209,7 +215,13 @@ function TimeLog({ logs, future }: { logs: ProfileLog[]; future: boolean }) {
                 <span className="text-right">
                   {r.otHours ? <>{<span className="@2xl:hidden">OT </span>}{hrs(r.otHours)} ชม.</> : "—"}
                   {r.clockIn && !r.countedAt && <span className="block text-xs" style={{ color: MUTED }}>{r.status === "PAID" ? "จ่ายแล้ว" : "รอจ่าย"}</span>}
+                  {r.status !== "PAID" && !r.countedAt && edit !== `${r.staffId}|${r.date}` && (
+                    <button onClick={() => setEdit(`${r.staffId}|${r.date}`)} className="block ml-auto h-9 text-xs font-medium underline" style={{ color: PRIMARY }}>
+                      {r.clockIn ? "แก้เวลา" : "ใส่เวลา"}
+                    </button>
+                  )}
                 </span>
+                {edit === `${r.staffId}|${r.date}` && <div className="order-last col-span-full pt-2"><ClockForm target={r} today={d.today} onClose={close} /></div>}
               </li>
             ))}
           </ul>
@@ -225,6 +237,29 @@ function TimeLog({ logs, future }: { logs: ProfileLog[]; future: boolean }) {
 }
 
 type Pay = NonNullable<StaffProfileData["pay"]>;
+
+/** Times for a day that is not in the list, e.g. came in without a planned shift. */
+function NewClock({ d, onClose }: { d: StaffProfileData; onClose: () => void }) {
+  const [date, setDate] = useState(d.month === d.today.slice(0, 7) ? d.today : d.month + "-01");
+  const [staffId, setStaffId] = useState(d.rows[0].id);
+  const st = { borderColor: BORDER, color: TEXT };
+  const row = d.logs.find(r => r.staffId === staffId && r.date === date);
+  return (
+    <div className="space-y-2.5 pb-3">
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block text-xs" style={{ color: MUTED }}>วันที่
+          <input type="date" value={date} max={d.today} onChange={e => setDate(e.target.value)} className={`${inputCls} mt-1`} style={st} />
+        </label>
+        <label className="block text-xs" style={{ color: MUTED }}>สาขา
+          <select value={staffId} onChange={e => setStaffId(e.target.value)} className={`${inputCls} mt-1`} style={st}>
+            {d.rows.map(r => <option key={r.id} value={r.id}>{r.branch}</option>)}
+          </select>
+        </label>
+      </div>
+      <ClockForm key={`${staffId}|${date}`} target={{ staffId, date, clockIn: row?.clockIn ?? null, clockOut: row?.clockOut ?? null }} today={d.today} onClose={onClose} />
+    </div>
+  );
+}
 
 function PayCard({ d, pay }: { d: StaffProfileData; pay: Pay }) {
   const [edit, setEdit] = useState(false);

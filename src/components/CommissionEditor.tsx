@@ -4,12 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { percentCommission, rescaleShares, splitEqually, totalOf, COMMISSION_PERCENT, type CommissionLineInput } from "@/lib/commission-rules";
 
+interface Cheer { id?: string; serviceId: string; staffId: string; amountSatang: number; label: string }
+interface Rate { id: string; label: string; rateSatang: number }
 interface View {
   lines: CommissionLineInput[];
   staff: { id: string; name: string }[];
   primaryStaffId: string | null;
   paidStaffIds: string[];
-  services: { id: string; label: string; rateSatang: number }[];
+  services: Rate[];
+  addons: Rate[];
+  cheers: Cheer[];
+  cheerServices: Rate[];
 }
 const baht = (satang: number) => `฿${(satang / 100).toLocaleString("th-TH")}`;
 const satang = (text: string) => Math.max(0, Math.round((Number(text) || 0) * 100));
@@ -28,13 +33,14 @@ export default function CommissionEditor({ bookingId, reloadKey, onSaved, onDirt
 }) {
   const [view, setView] = useState<View | null>(null);
   const [lines, setLines] = useState<CommissionLineInput[]>([]);
+  const [cheers, setCheers] = useState<Cheer[]>([]);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [add, setAdd] = useState<{ serviceId: string; label: string; price: string } | null>(null);
+  const [add, setAdd] = useState<{ /** "service:id", "addon:id", "cheer:id", or "" to type it in */ pick: string; label: string; price: string } | null>(null);
   const url = `/api/admin/bookings/${bookingId}/commission`;
 
-  const show = useCallback((v: View) => { setView(v); setLines(v.lines); setDirty(false); }, []);
+  const show = useCallback((v: View) => { setView(v); setLines(v.lines); setCheers(v.cheers); setDirty(false); }, []);
   useEffect(() => {
     let live = true;
     fetch(url).then(r => r.ok ? r.json() : Promise.reject()).then(v => { if (live) show(v); })
@@ -53,15 +59,18 @@ export default function CommissionEditor({ bookingId, reloadKey, onSaved, onDirt
     setLines(ls => ls.map((l, n) => n === i ? { ...l, ...next } : l)); setDirty(true); setNote(null);
   };
   const people = lines.flatMap(shown).reduce((m, s) => m.set(s.staffId, (m.get(s.staffId) ?? 0) + s.amountSatang), new Map<string, number>());
+  for (const c of cheers) people.set(c.staffId, (people.get(c.staffId) ?? 0) + c.amountSatang);
   const nobody = lines.filter(l => shown(l).length === 0);
   const uneven = lines.find(l => totalOf(shown(l)) !== l.amountSatang && shown(l).length > 0);
-  const touchesPaid = [...people.keys(), ...view.lines.flatMap(shown).map(s => s.staffId)].filter((id, i, a) => a.indexOf(id) === i && view.paidStaffIds.includes(id));
+  const touchesPaid = [...people.keys(), ...view.lines.flatMap(shown).map(s => s.staffId), ...view.cheers.map(c => c.staffId)].filter((id, i, a) => a.indexOf(id) === i && view.paidStaffIds.includes(id));
 
   const save = async () => {
     if (uneven) { setNote({ ok: false, text: `"${uneven.label}" แบ่งแล้วยอดรวมไม่ตรงกับค่าคอม ${baht(uneven.amountSatang)}` }); return; }
+    const noCheerer = cheers.find(c => !c.staffId);
+    if (noCheerer) { setNote({ ok: false, text: `เลือกคนที่ได้ค่าเชียร์ "${noCheerer.label}" ก่อน` }); return; }
     setBusy(true); setNote(null);
     try {
-      const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines }) });
+      const res = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines, cheers: cheers.map(({ id, serviceId, staffId }) => ({ id, serviceId, staffId })) }) });
       const data = await res.json();
       if (!res.ok) { setNote({ ok: false, text: data.error ?? "บันทึกไม่สำเร็จ" }); return; }
       show(data);
@@ -71,19 +80,26 @@ export default function CommissionEditor({ bookingId, reloadKey, onSaved, onDirt
   };
   const addLine = () => {
     if (!add) return;
-    const svc = view.services.find(s => s.id === add.serviceId);
+    const [kind, id] = add.pick.split(":");
+    const cheer = kind === "cheer" && view.cheerServices.find(s => s.id === id);
+    if (cheer) {
+      setCheers(cs => [...cs, { serviceId: cheer.id, label: cheer.label, amountSatang: cheer.rateSatang, staffId: view.primaryStaffId ?? "" }]);
+      setAdd(null); setDirty(true); setNote(null);
+      return;
+    }
+    const svc = (kind === "addon" ? view.addons : view.services).find(s => s.id === id);
     const price = satang(add.price);
     if (!svc && (!add.label.trim() || price <= 0)) { setNote({ ok: false, text: "ใส่ชื่องานและราคาก่อน" }); return; }
     setLines(ls => [...ls, svc
-      ? { label: svc.label, serviceId: svc.id, addonId: null, priceSatang: 0, quantity: 1, amountSatang: svc.rateSatang, basis: "RATE", shares: [] }
+      ? { label: svc.label, serviceId: kind === "addon" ? null : svc.id, addonId: kind === "addon" ? svc.id : null, priceSatang: 0, quantity: 1, amountSatang: svc.rateSatang, basis: "RATE", shares: [] }
       : { label: add.label.trim(), serviceId: null, addonId: null, priceSatang: price, quantity: 1, amountSatang: percentCommission(price), basis: "PERCENT", shares: [] }]);
     setAdd(null); setDirty(true); setNote(null);
   };
 
   return (
     <div className="text-left text-[#3B2A24]">
-      <div className="flex justify-between text-sm font-semibold mb-1"><span>ค่าคอมของบิลนี้</span><span>{baht(totalOf(lines))}</span></div>
-      {lines.length === 0 && <p className="text-xs py-1 text-[#765D50]">ยังไม่มีรายการที่ได้ค่าคอม</p>}
+      <div className="flex justify-between text-sm font-semibold mb-1"><span>ค่าคอมของบิลนี้</span><span>{baht(totalOf(lines) + totalOf(cheers))}</span></div>
+      {lines.length + cheers.length === 0 && <p className="text-xs py-1 text-[#765D50]">ยังไม่มีรายการที่ได้ค่าคอม</p>}
       {lines.map((l, i) => {
         const parts = shown(l);
         return (
@@ -133,13 +149,44 @@ export default function CommissionEditor({ bookingId, reloadKey, onSaved, onDirt
           </div>
         );
       })}
+      {cheers.map((c, i) => (
+        <div key={c.serviceId} className="py-2.5 border-t border-[#F0E4D8]">
+          <div className="flex items-start gap-2">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm m-0!">{c.label}</p>
+              <p className="text-[11px] m-0! text-[#765D50]">ค่าเชียร์ · ได้คนเดียว</p>
+            </div>
+            <span className="text-sm pt-1 tabular-nums">{baht(c.amountSatang)}</span>
+            <button type="button" aria-label={`ลบค่าเชียร์ ${c.label}`} onClick={() => { setCheers(cs => cs.filter((_, n) => n !== i)); setDirty(true); setNote(null); }} className={`${link} p-1.5! text-[#765D50]!`}><X size={16} /></button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {view.staff.map(s => {
+              const on = c.staffId === s.id;
+              return (
+                <button key={s.id} type="button" aria-pressed={on}
+                  onClick={() => { setCheers(cs => cs.map((x, n) => n === i ? { ...x, staffId: s.id } : x)); setDirty(true); setNote(null); }}
+                  className="px-3! py-1.5! min-h-0! rounded-full! text-xs! font-medium"
+                  style={on ? { background: "#8B1D24", color: "white" } : { background: "white", color: "#5C4A42", border: "1px solid #D6BCAE" }}>
+                  {s.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
       {add ? (
         <div className="py-2.5 border-t border-[#F0E4D8] flex flex-wrap gap-2">
-          <select aria-label="เลือกงาน" className={`${field} w-full!`} value={add.serviceId} onChange={e => setAdd({ ...add, serviceId: e.target.value })}>
+          <select aria-label="เลือกงาน" className={`${field} w-full!`} value={add.pick} onChange={e => setAdd({ ...add, pick: e.target.value })}>
             <option value="">พิมพ์เอง (คิด {COMMISSION_PERCENT}% ของราคา)</option>
-            {view.services.map(s => <option key={s.id} value={s.id}>{s.label} · {baht(s.rateSatang)}</option>)}
+            {([["cheer", "ทรีตเมนต์ (ค่าเชียร์)", view.cheerServices.filter(s => !cheers.some(c => c.serviceId === s.id))], ["addon", "บริการเสริม", view.addons], ["service", "งานอื่น", view.services]] as const)
+              .filter(([, , list]) => list.length > 0)
+              .map(([kind, title, list]) => (
+                <optgroup key={kind} label={title}>
+                  {list.map(s => <option key={s.id} value={`${kind}:${s.id}`}>{s.label} · {baht(s.rateSatang)}</option>)}
+                </optgroup>
+              ))}
           </select>
-          {!add.serviceId && <>
+          {!add.pick && <>
             <input aria-label="ชื่องาน" placeholder="ชื่องาน เช่น ดัดผม" className={`${field} flex-1 w-auto! min-w-[120px]!`} value={add.label} onChange={e => setAdd({ ...add, label: e.target.value })} />
             <input aria-label="ราคา (บาท)" placeholder="ราคา" type="number" min={0} className={`${field} w-24!`} value={add.price} onChange={e => setAdd({ ...add, price: e.target.value })} />
           </>}
@@ -147,7 +194,7 @@ export default function CommissionEditor({ bookingId, reloadKey, onSaved, onDirt
           <button type="button" onClick={() => setAdd(null)} className={`${link} px-3! py-1.5! text-sm! text-[#765D50]!`}>ยกเลิก</button>
         </div>
       ) : (
-        <button type="button" onClick={() => setAdd({ serviceId: "", label: "", price: "" })} className={`${link} flex items-center gap-1 px-0! py-2! text-xs! font-medium text-[#8B1D24]!`}><Plus size={14} aria-hidden="true" /> เพิ่มงาน</button>
+        <button type="button" onClick={() => setAdd({ pick: "", label: "", price: "" })} className={`${link} flex items-center gap-1 px-0! py-2! text-xs! font-medium text-[#8B1D24]!`}><Plus size={14} aria-hidden="true" /> เพิ่มงาน</button>
       )}
       {people.size > 0 && (
         <p className="text-xs border-t border-[#F0E4D8] pt-2">แต่ละคนได้: {[...people].map(([id, v]) => `${nameOf(id)} ${baht(v)}`).join(" · ")}</p>

@@ -4,6 +4,7 @@ import { getCachedBranches } from "@/lib/branches-cache";
 import { attendanceLog, type AttendanceLogRow } from "@/lib/attendance-log";
 import { bangkokTodayStr } from "@/lib/payroll";
 import { OT_BLOCK_MINUTES, OT_GRACE_MINUTES } from "@/lib/finance-math";
+import ClockEditor from "@/components/staff/ClockEditor";
 import css from "@/components/Finance.module.css";
 
 const hm = (iso: string | null) =>
@@ -152,6 +153,7 @@ export default async function AttendanceLogView({
                       {r.flag}
                     </p>
                   )}
+                  {r.status !== "PAID" && <ClockEditor target={{ staffId: r.staffId, date: r.date, clockIn: r.clockIn, clockOut: r.clockOut }} today={today} />}
                 </td>
                 <td>
                   {r.counted ? `${hm(r.counted.countedIn)}–${hm(r.counted.countedOut)}` : "—"}

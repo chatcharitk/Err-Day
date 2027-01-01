@@ -22,7 +22,10 @@ const load = (id: string, db: DB = prisma) => db.booking.findUnique({
     id: true, branchId: true, staffId: true, date: true, status: true, serviceId: true, commissionSatang: true,
     service: { select: { name: true, nameTh: true, commissionSatang: true } },
     addons: { select: { addonId: true, addon: { select: { name: true, nameTh: true, commissionSatang: true } } } },
-    cheers: { select: { amountSatang: true } },
+    cheers: {
+      select: { id: true, serviceId: true, staffId: true, amountSatang: true, service: { select: { name: true, nameTh: true } } },
+      orderBy: { createdAt: "asc" },
+    },
     commissionLines: COMMISSION_LINES,
   },
 });
@@ -100,7 +103,7 @@ export async function replaceHandSet(bookingId: string, oldServiceId: string, ac
 
 async function audit(db: DB, before: Loaded, actor: string) {
   const after = (await load(before.id, db))!;
-  const pick = (b: Loaded) => jsonSnapshot({ commissionSatang: b.commissionSatang, lines: b.commissionLines });
+  const pick = (b: Loaded) => jsonSnapshot({ commissionSatang: b.commissionSatang, lines: b.commissionLines, cheers: b.cheers });
   await db.financeAudit.create({ data: { entity: "COMMISSION", recordId: before.id, action: "UPDATE", actor, before: pick(before), after: pick(after) } });
 }
 
@@ -117,15 +120,19 @@ export async function commissionView(bookingId: string) {
       ? [{ label: b.service.nameTh || b.service.name, serviceId: b.serviceId, addonId: null, priceSatang: 0, quantity: 1, amountSatang: own, basis: "MANUAL", shares: [] }]
       : [];
   }
-  const inUse = [b.staffId, ...lines.flatMap(l => l.shares.map(s => s.staffId))].filter((x): x is string => !!x);
-  const [staff, services, paid] = await Promise.all([
+  const inUse = [b.staffId, ...lines.flatMap(l => l.shares.map(s => s.staffId)), ...b.cheers.map(c => c.staffId)].filter((x): x is string => !!x);
+  const [staff, services, addons, paid] = await Promise.all([
     prisma.staff.findMany({
       where: { OR: [{ branchId: b.branchId, isActive: true }, { id: { in: inUse } }] },
       select: { id: true, name: true }, orderBy: { name: "asc" },
     }),
     prisma.service.findMany({
+      where: { isActive: true, OR: [{ commissionSatang: { gt: 0 } }, { cheerSatang: { gt: 0 } }] },
+      select: { id: true, name: true, nameTh: true, commissionSatang: true, cheerSatang: true }, orderBy: [{ category: "asc" }, { nameTh: "asc" }],
+    }),
+    prisma.serviceAddon.findMany({
       where: { isActive: true, commissionSatang: { gt: 0 } },
-      select: { id: true, name: true, nameTh: true, commissionSatang: true }, orderBy: [{ category: "asc" }, { nameTh: "asc" }],
+      select: { id: true, name: true, nameTh: true, commissionSatang: true }, orderBy: { nameTh: "asc" },
     }),
     prisma.staffDailyPayout.findMany({
       where: { date: b.date, branchId: b.branchId, status: "PAID" }, select: { staffId: true },
@@ -133,12 +140,38 @@ export async function commissionView(bookingId: string) {
   ]);
   return {
     lines, staff, primaryStaffId: b.staffId, paidStaffIds: paid.map(p => p.staffId),
-    services: services.map(s => ({ id: s.id, label: s.nameTh || s.name, rateSatang: s.commissionSatang })),
+    services: services.filter(s => s.commissionSatang > 0).map(s => ({ id: s.id, label: s.nameTh || s.name, rateSatang: s.commissionSatang })),
+    addons: addons.map(a => ({ id: a.id, label: a.nameTh || a.name, rateSatang: a.commissionSatang })),
+    /** ค่าเชียร์ (treatments): paid to one person, kept apart from the lines. */
+    cheers: b.cheers.map(c => ({ id: c.id, serviceId: c.serviceId, staffId: c.staffId, amountSatang: c.amountSatang, label: c.service.nameTh || c.service.name })),
+    cheerServices: services.filter(s => s.cheerSatang > 0).map(s => ({ id: s.id, label: s.nameTh || s.name, rateSatang: s.cheerSatang })),
   };
 }
 
-/** Save the editor's lines. */
-export async function saveCommission(bookingId: string, input: unknown, actor: string) {
+/** Save the editor's ค่าเชียร์: one person per treatment. New ones are paid at the service's rate, never a sent amount. */
+async function saveCheers(db: DB, b: Loaded, input: unknown) {
+  if (!Array.isArray(input) || input.length > 10) throw new Error("รายการค่าเชียร์ไม่ถูกต้อง");
+  const list = input.map((raw) => {
+    const c = (raw ?? {}) as Record<string, unknown>;
+    if (typeof c.staffId !== "string" || !c.staffId) throw new Error("กรุณาเลือกคนที่ได้ค่าเชียร์");
+    return { id: typeof c.id === "string" ? c.id : null, serviceId: String(c.serviceId ?? ""), staffId: c.staffId };
+  });
+  if (new Set(list.map(c => c.serviceId)).size !== list.length) throw new Error("ค่าเชียร์ของบริการเดียวกันลงได้คนเดียว");
+  const gone = b.cheers.filter(c => !list.some(x => x.id === c.id));
+  await db.bookingCheer.deleteMany({ where: { bookingId: b.id, id: { in: gone.map(c => c.id) } } });
+  for (const c of list) {
+    const old = b.cheers.find(x => x.id === c.id);
+    if (old?.staffId === c.staffId) continue;
+    if (!await db.staff.count({ where: { id: c.staffId, branchId: b.branchId, isActive: true } })) throw new Error("ไม่พบช่างในสาขานี้");
+    if (old) { await db.bookingCheer.update({ where: { id: old.id }, data: { staffId: c.staffId } }); continue; }
+    const service = await db.service.findFirst({ where: { id: c.serviceId, cheerSatang: { gt: 0 } }, select: { cheerSatang: true } });
+    if (!service) throw new Error("บริการนี้ไม่มีค่าเชียร์");
+    await db.bookingCheer.create({ data: { bookingId: b.id, staffId: c.staffId, serviceId: c.serviceId, quantity: 1, amountSatang: service.cheerSatang } });
+  }
+}
+
+/** Save the editor's lines and, when sent, its ค่าเชียร์. */
+export async function saveCommission(bookingId: string, input: unknown, actor: string, cheers?: unknown) {
   const parsed = parseCommissionLines(input);
   await prisma.$transaction(async (tx) => {
     const before = await load(bookingId, tx);
@@ -159,6 +192,7 @@ export async function saveCommission(bookingId: string, input: unknown, actor: s
       return { ...l, basis, shares };
     });
     await write(tx, bookingId, lines);
+    if (cheers !== undefined) await saveCheers(tx, before, cheers);
     await audit(tx, before, actor);
   });
 }

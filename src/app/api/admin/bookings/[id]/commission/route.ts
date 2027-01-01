@@ -11,7 +11,7 @@ export async function GET(_req: Request, { params }: Params) {
   return view ? NextResponse.json(view) : NextResponse.json({ error: "ไม่พบคิวนี้" }, { status: 404 });
 }
 
-/** Body: { lines } from the editor, or { replaceServiceId } to accept the new service's rate over a hand-set amount. */
+/** Body: { lines, cheers? } from the editor, or { replaceServiceId } to accept the new service's rate over a hand-set amount. */
 export async function PUT(request: Request, { params }: Params) {
   const gate = await requireAdmin().catch((e: unknown) => e as Response);
   if (gate instanceof Response) return gate;
@@ -19,7 +19,7 @@ export async function PUT(request: Request, { params }: Params) {
   try {
     const body = await request.json();
     if (typeof body?.replaceServiceId === "string") await replaceHandSet(id, body.replaceServiceId, gate.username);
-    else await saveCommission(id, body?.lines, gate.username);
+    else await saveCommission(id, body?.lines, gate.username, body?.cheers);
     return NextResponse.json(await commissionView(id));
   } catch (e) {
     const known = e instanceof Error && /[ก-๙]/.test(e.message);
