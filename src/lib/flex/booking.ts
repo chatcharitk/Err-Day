@@ -27,7 +27,7 @@ const APP_HOST = process.env.NEXT_PUBLIC_APP_URL ?? "https://book.err-daysalon.c
 // in-app browser with NO LIFF session, leaving the user "not signed in" and the
 // page stuck loading. Falls back to a plain URL if the LIFF id isn't configured.
 const LIFF_ID        = process.env.NEXT_PUBLIC_LIFF_ID;
-const MY_BOOKINGS_URL = LIFF_ID
+export const MY_BOOKINGS_URL = LIFF_ID
   ? `https://liff.line.me/${LIFF_ID}/my-bookings`
   : `${APP_HOST}/my-bookings`;
 
@@ -52,7 +52,7 @@ export function bookingRef(id: string): string {
 
 interface VariantStyle { banner: string; color: string; bg: string; intro: string; }
 
-const VARIANTS: Record<BookingFlexVariant, VariantStyle> = {
+export const VARIANTS: Record<BookingFlexVariant, VariantStyle> = {
   created:     { banner: "✨ ได้รับการจองแล้ว",   color: PRIMARY,   bg: "#FFF8F4", intro: "ทางร้านได้รับการจองของคุณเรียบร้อยแล้วนะคะ 🙏 ทีมงานจะยืนยันให้อีกครั้งค่ะ" },
   confirmed:   { banner: "✅ ยืนยันการจองแล้ว",   color: "#166534", bg: "#F0FDF4", intro: "ทีมงานยืนยันการจองของคุณเรียบร้อยแล้วนะคะ 🎉 แล้วพบกันค่ะ" },
   reminder:    { banner: "🌸 ใกล้ถึงเวลานัดแล้ว", color: PRIMARY,   bg: "#FFF8F4", intro: "นัดของคุณกำลังจะมาถึงในอีกประมาณ 4 ชั่วโมงนะคะ" },

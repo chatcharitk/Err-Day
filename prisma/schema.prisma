@@ -302,6 +302,7 @@ model Customer {
   hairProfile      HairProfile?
   colorVisits      ColorVisit[]
   bookings         Booking[]
+  bookingGroups    BookingGroup[]
   packages         CustomerPackage[]
   membership       Membership?
   inboxThreads     InboxThread[]
@@ -505,12 +506,45 @@ model Booking {
   /// limit unless CANCELLED.
   couponCampaignId  String?
   couponCampaign    CouponCampaign? @relation(fields: [couponCampaignId], references: [id], onDelete: SetNull)
+  /// Booked together with other people (see BookingGroup). null = booked alone.
+  groupId           String?
+  group             BookingGroup?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  /// The name the booker typed for this person. Shown to the booker instead of
+  /// the customer record's own name, which the booker may not know.
+  guestName         String?
 
+  @@index([groupId])
   @@index([branchId, date])
   @@index([couponCampaignId, date])
   @@index([customerId])
   @@index([staffId, date])
   @@index([status, date])
+}
+
+/// One visit booked by one person for several people, or for a friend. Each
+/// person still has their own Booking (price, stylist, payment); the booker gets
+/// every LINE message and can move the whole group at once.
+model BookingGroup {
+  id        String    @id @default(cuid())
+  bookerId  String
+  /// false = the booker booked for someone else and isn't coming.
+  attending Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  booker    Customer  @relation(fields: [bookerId], references: [id], onDelete: Cascade)
+  bookings  Booking[]
+
+  @@index([bookerId])
+}
+
+/// Daily count of friends' phone numbers a LINE user has looked up while booking
+/// for a group (a limit, so the page can't be used to test numbers in bulk).
+model FriendLookup {
+  lineUserId String
+  /// Bangkok day, "YYYY-MM-DD".
+  day        String
+  count      Int    @default(0)
+
+  @@id([lineUserId, day])
 }
 
 model BookingAddon {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Clock, AlertCircle, Star, Ban, LogOut, Sparkles,
@@ -103,7 +103,7 @@ function addMinutes(time: string, minutes: number): string {
  * distinct Service.category) but stays INVISIBLE to customers until it is added
  * here. Adding a group is therefore not yet a pure data change.
  */
-const CATEGORY_ORDER = ["บริการทั่วไป", "PJOLI Treatment", "Davines Spa", "Keratin Treatment", "ย้อมผม Milbon Ordeve", "ย้อมผม NIGAO"];
+export const CATEGORY_ORDER = ["บริการทั่วไป", "PJOLI Treatment", "Davines Spa", "Keratin Treatment", "ย้อมผม Milbon Ordeve", "ย้อมผม NIGAO"];
 
 /** Pinned to the top of the menu (in this order), above the rest of their category. */
 const FEATURED_FIRST = ["svc-rainy-detox-combo"];
@@ -129,7 +129,7 @@ const CAT_EN: Record<string, string> = {
  * start collapsed: a wall of near-identical S/M/L/XL rows buries the handful of
  * genuinely different services above them.
  */
-const LENGTH_BASED_CATEGORIES = new Set(["Keratin Treatment", "ย้อมผม Milbon Ordeve", "ย้อมผม NIGAO"]);
+export const LENGTH_BASED_CATEGORIES = new Set(["Keratin Treatment", "ย้อมผม Milbon Ordeve", "ย้อมผม NIGAO"]);
 
 /**
  * Add-ons carry no icon in the database, so match on their name and fall back
@@ -239,7 +239,10 @@ const UI = {
   },
 };
 
-export default function BookingFlow({ branch, branchServices, addons }: Props) {
+export default function BookingFlow({ branch, branchServices, addons, modeSlot }: Props & {
+  /** Who is coming (GroupFlow.tsx), shown above the service list. */
+  modeSlot?: ReactNode;
+}) {
   const router = useRouter();
   const { lang, toggle } = useLang();
   const u = UI[lang];
@@ -663,6 +666,7 @@ export default function BookingFlow({ branch, branchServices, addons }: Props) {
         {/* ── Step 0: Service selection ── */}
         {step === 0 && (
           <div>
+            {modeSlot}
             <h2 className="text-xl font-medium mb-1" style={{ color: "#45352F" }}>
               {u.chooseService} <span className="text-base font-light" style={{ color: "#977A6F" }}>/ {u.chooseServiceSub}</span>
             </h2>

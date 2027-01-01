@@ -29,6 +29,7 @@ export default async function MobileBookingDetailPage({
       endTime:    true,
       status:     true,
       totalPrice: true,
+      groupId:    true,
       commissionSatang: true,
       tipSatang: true,
       notes:      true,
@@ -116,7 +117,17 @@ export default async function MobileBookingDetailPage({
     }
   }
 
+  // Others booked together with this one, same day, still to come.
+  const groupWith = booking.groupId
+    ? (await prisma.booking.findMany({
+        where: { groupId: booking.groupId, id: { not: booking.id }, date: booking.date, status: { in: ["PENDING", "CONFIRMED"] } },
+        orderBy: { startTime: "asc" },
+        select: { id: true, startTime: true, guestName: true, customer: { select: { name: true, nickname: true } } },
+      })).map((g) => ({ id: g.id, startTime: g.startTime, name: g.guestName ?? (g.customer.nickname || g.customer.name) }))
+    : [];
+
   const data = {
+    groupWith,
     id:           booking.id,
     branchId:     booking.branchId,
     branchName:   booking.branch.name,

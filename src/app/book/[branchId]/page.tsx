@@ -2,7 +2,7 @@ import { servicesOfferedWhere, serviceOfferedOn } from "@/lib/addon-availability
 import { addonsOfferedWhere } from "@/lib/addon-availability";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import BookingFlow from "./BookingFlow";
+import BookingEntry from "./BookingEntry";
 
 // Branch hours, the service list/prices and add-ons are slow-changing reference
 // data, so cache the page (ISR) — it's served from the edge with no cold start
@@ -48,5 +48,5 @@ export default async function BookPage({ params }: { params: Promise<{ branchId:
   ]);
   if (!branch) notFound();
 
-  return <BookingFlow branch={branch} branchServices={branchServices} addons={addons} />;
+  return <BookingEntry branch={branch} branchServices={branchServices} addons={addons} />;
 }

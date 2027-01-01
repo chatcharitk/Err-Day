@@ -10,6 +10,7 @@ import { UserCheck, CreditCard as CardIcon, Package as PackageIcon } from "lucid
 import BrandLogo from "@/components/BrandLogo";
 import TimeSlotPicker from "@/components/TimeSlotPicker";
 import { onlineStartTimes } from "@/lib/slots";
+import GroupBookings from "./GroupBookings";
 import { LangSwitcher } from "@/components/LangSwitcher";
 import { useLang, type Lang } from "@/components/LanguageProvider";
 import { isVoucherSku, isNoExpiryDate, PREPAID_SKU, VOUCHER_SKUS } from "@/lib/voucher-skus";
@@ -63,6 +64,8 @@ export interface ReschedulableBooking {
 }
 
 interface Booking extends ReschedulableBooking {
+  /** Part of a visit this customer booked for several people (shown by GroupBookings). */
+  inMyGroup?: boolean;
   status:     BookingStatus;
   branch:  { id: string; name: string; address: string; phone: string };
   service: { id: string; name: string; nameTh: string; category: string };
@@ -252,7 +255,7 @@ export default function MyBookingsClient() {
     );
   }
 
-  const upcoming = (bookings ?? []).filter(isUpcoming);
+  const upcoming = (bookings ?? []).filter((b) => isUpcoming(b) && !b.inMyGroup);
   const past     = (bookings ?? []).filter((b) => !isUpcoming(b));
 
   return (
@@ -291,6 +294,8 @@ export default function MyBookingsClient() {
 
         {/* Entitlements: membership + packages */}
         {entitlements !== null && <EntitlementCards data={entitlements} />}
+
+        {liff.accessToken && <GroupBookings token={liff.accessToken} lang={lang} />}
 
         {bookings === null || loading ? (
           <div className="text-center py-16">

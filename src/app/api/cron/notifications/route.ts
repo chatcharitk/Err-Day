@@ -102,7 +102,8 @@ export async function GET(request: Request) {
     where: {
       date:   { gte: dayWindowStart, lte: dayWindowEnd },
       status: { in: ["PENDING", "CONFIRMED"] },
-      customer: { lineUserId: { not: null } },
+      // In a group the card goes to whoever booked, so the person needs no LINE.
+      OR: [{ customer: { lineUserId: { not: null } } }, { groupId: { not: null } }],
     },
     select: { id: true, date: true, startTime: true },
   });

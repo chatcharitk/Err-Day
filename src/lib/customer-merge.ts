@@ -64,6 +64,7 @@ export async function mergeCustomers(keepId: string, removeId: string, actorName
     // ── Everything else simply moves ─────────────────────────────────────────
     const moved = {
       bookings: (await tx.booking.updateMany({ where: { customerId: removeId }, data: { customerId: keepId } })).count,
+      bookingGroups: (await tx.bookingGroup.updateMany({ where: { bookerId: removeId }, data: { bookerId: keepId } })).count,
       packages: (await tx.customerPackage.updateMany({ where: { customerId: removeId }, data: { customerId: keepId } })).count,
       inbox: (await tx.inboxThread.updateMany({ where: { customerId: removeId }, data: { customerId: keepId } })).count,
       votes: (await tx.staffVote.updateMany({ where: { customerId: removeId }, data: { customerId: keepId } })).count,

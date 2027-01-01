@@ -45,10 +45,14 @@ export async function GET(request: Request) {
       updatedAt: true,
       branch:  { select: { id: true, name: true, address: true, phone: true } },
       service: { select: { id: true, name: true, nameTh: true, category: true } },
+      group:   { select: { bookerId: true } },
       addons:  { include: { addon: { select: { id: true, name: true, nameTh: true } } } },
     },
     orderBy: [{ date: "desc" }, { startTime: "asc" }],
   });
 
-  return NextResponse.json({ bookings });
+  // Groups this customer booked are listed together by /api/customer/booking-groups.
+  return NextResponse.json({
+    bookings: bookings.map(({ group, ...b }) => ({ ...b, inMyGroup: group?.bookerId === customer.id })),
+  });
 }

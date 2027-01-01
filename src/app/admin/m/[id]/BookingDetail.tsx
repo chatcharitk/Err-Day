@@ -49,6 +49,8 @@ interface Booking {
   tipSatang: number;
   notes:         string | null;
   internalNotes: string | null;
+  /** Others in the same group booking, same day. */
+  groupWith: { id: string; startTime: string; name: string }[];
   receiptUrl:    string | null;
   /** Every payment-slip image, in the order uploaded. */
   receiptUrls:   string[];
@@ -351,6 +353,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
     setEditStart(next);
   };
 
+  const [moveGroup, setMoveGroup] = useState(true);
   const openWhenSheet = () => {
     setDateDraft(b.date.slice(0, 10)); setEditStart(b.startTime); setEditEnd(b.endTime);
     setErr(""); setShowWhenSheet(true);
@@ -374,11 +377,12 @@ export default function BookingDetail({ booking: initial, branchServices, branch
         ...(timeChanged ? { startTime: editStart, endTime: editEnd } : {}),
         ...(priced?.newTotal != null ? { totalPrice: priced.newTotal } : {}),
       };
-      const updated = await patch(change);
+      const withGroup = moveGroup && initial.groupWith.length > 0;
+      const updated = await patch(withGroup ? { ...change, moveGroup: true } : change);
       if (!updated) return;
       setB((x) => ({ ...x, ...change, ...(priced ? { isMember: priced.member } : {}) }));
       setShowWhenSheet(false);
-      if (dayMoved) router.refresh();
+      if (dayMoved || initial.groupWith.length > 0) router.refresh();
     } finally { savingWhen.current = false; setBusy(false); }
   };
 
@@ -576,9 +580,13 @@ export default function BookingDetail({ booking: initial, branchServices, branch
                   </span>
                 )}
               </div>
-              <a href={`tel:${b.customerPhone}`} className="text-xs flex items-center gap-1 mt-0.5" style={{ color: PRIMARY }}>
-                <Phone size={11} /> {b.customerPhone}
-              </a>
+              {b.customerPhone.startsWith("walkin-") ? (
+                <p className="text-xs mt-0.5" style={{ color: MUTED }}>ไม่มีเบอร์</p>
+              ) : (
+                <a href={`tel:${b.customerPhone}`} className="text-xs flex items-center gap-1 mt-0.5" style={{ color: PRIMARY }}>
+                  <Phone size={11} /> {b.customerPhone}
+                </a>
+              )}
             </div>
             <button
               onClick={() => { setPickedCustomer({ id: b.customerId, name: b.customerName, phone: b.customerPhone }); setShowCustomerSheet(true); }}
@@ -614,6 +622,19 @@ export default function BookingDetail({ booking: initial, branchServices, branch
           </Row>
 
           <Divider />
+
+          {initial.groupWith.length > 0 && (
+            <>
+              <Row label="มาด้วยกัน">
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {initial.groupWith.map((g) => (
+                    <Link key={g.id} href={ah(`/admin/m/${g.id}`)} className="text-sm underline" style={{ color: PRIMARY }}>{g.startTime} {g.name}</Link>
+                  ))}
+                </div>
+              </Row>
+              <Divider />
+            </>
+          )}
 
           <Row label="สาขา" onClick={branches.length > 1 ? () => setShowBranchSheet(true) : undefined}>
             <div className="flex items-center justify-between flex-1">
@@ -1076,6 +1097,12 @@ export default function BookingDetail({ booking: initial, branchServices, branch
               แก้วันและเวลาให้ครบก่อนกดบันทึก · ลูกค้าได้รับไลน์แจ้งครั้งเดียว
               {dayMoved && " · ราคาปรับตามโปร/ราคาสมาชิกของวันใหม่ (ถ้าไม่ได้แก้ราคาเอง)"}
             </p>
+            {initial.groupWith.length > 0 && (
+              <label className="flex items-center gap-3 mt-3 min-h-11 text-sm" style={{ color: TEXT }}>
+                <input type="checkbox" checked={moveGroup} onChange={(e) => setMoveGroup(e.target.checked)} className="w-5 h-5 flex-shrink-0" />
+                <span>ย้ายทั้งกลุ่ม {initial.groupWith.length + 1} คน ({initial.groupWith.map((g) => `${g.name} ${g.startTime}`).join(", ")})</span>
+              </label>
+            )}
             {err && <p className="text-xs mt-2" style={{ color: "#DC2626" }}>{err}</p>}
             <button
               onClick={saveWhen}

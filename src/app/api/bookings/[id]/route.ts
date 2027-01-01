@@ -1,7 +1,8 @@
 import { after, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
-import { SALE_ONLY_SKUS } from "@/lib/capacity";
+import { SALE_ONLY_SKUS, timeToMins } from "@/lib/capacity";
+import { groupMates, shiftMates } from "@/lib/group-booking";
 import { sendBookingConfirmed, sendBookingTimeChanged, sendBookingCancelled, sendGroupBookingNotice } from "@/lib/notifications";
 import { issueReceiptForBooking } from "@/lib/receipts";
 import { withCommission } from "@/lib/commission";
@@ -66,7 +67,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       || date !== undefined
       || !!receiptUrl || (Array.isArray(receiptUrls) && receiptUrls.length > 0) || paidAt !== undefined;
     const prev = needsPrev
-      ? await prisma.booking.findUnique({ where: { id }, select: { status: true, date: true, startTime: true, endTime: true, customerId: true, paidAt: true, couponCampaignId: true } })
+      ? await prisma.booking.findUnique({ where: { id }, select: { status: true, date: true, startTime: true, endTime: true, customerId: true, paidAt: true, couponCampaignId: true, groupId: true } })
       : null;
 
     // Moving the day: only an open, unpaid, code-free appointment. A paid or
@@ -81,6 +82,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         : null;
       if (why) return NextResponse.json({ error: why }, { status: 409 });
     }
+
+    // Staff moving one person of a group can bring the others along (body.moveGroup).
+    const mates = body.moveGroup === true && prev?.groupId ? await groupMates(prev.groupId, id, prev.date) : [];
 
     // Update extra staff if provided
     if (Array.isArray(extraStaffIds)) {
@@ -138,6 +142,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const { result: booking, kept: commissionKept } = serviceId !== undefined && !newCommission
       ? await withCommission(id, update)
       : { result: await update(), kept: null };
+
+    // Before the notification below, so its one card already shows everyone's new time.
+    if (prev && mates.length > 0) {
+      await shiftMates(mates, timeToMins(booking.startTime) - timeToMins(prev.startTime), booking.date.toISOString().slice(0, 10));
+    }
 
     // Payment just recorded (null → set) through any admin path — slip confirm,
     // receipt/slip upload, explicit mark-paid. Awaited rather than fired off:

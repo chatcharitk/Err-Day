@@ -17,7 +17,8 @@ import { prisma } from "@/lib/prisma";
 import { BRANCH_ORDER } from "@/lib/branch-order";
 import { pushText, pushLine, multicastText } from "@/lib/line-messaging";
 import { buildCouponReceivedFlex } from "@/lib/flex/coupon";
-import { buildBookingFlex } from "@/lib/flex/booking";
+import { buildBookingFlex, type BookingFlexVariant } from "@/lib/flex/booking";
+import { buildGroupFlex } from "@/lib/flex/group-booking";
 import { buildEntitlementReceivedFlex, buildEntitlementActivatedFlex, buildVoucherPurchasedFlex, promoHeroUrl, VOUCHER_HERO } from "@/lib/flex/membership";
 import { branchGroupId } from "@/lib/line-groups";
 import { SALE_ONLY_SKUS } from "@/lib/capacity";
@@ -137,7 +138,7 @@ async function sendStaffBookingAlertLoaded(b: BookingNotification): Promise<void
     type:  "BOOKING_NEW",
     title: `จองใหม่ · ${branchShort}`,
     body:
-      `${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${b.customer.phone}\n` +
+      `${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${phoneText(b.customer.phone)}\n` +
       `${dateStr} ${b.startTime}–${b.endTime} · ${b.service.nameTh} · ${b.staff?.name ?? "ไม่ระบุช่าง"}` +
       (isMember ? " · 🎟️สมาชิก" : ""),
     href:     `/admin/m/${b.id}`,
@@ -148,7 +149,7 @@ async function sendStaffBookingAlertLoaded(b: BookingNotification): Promise<void
   const lineText =
 `จองใหม่ - ${branchShort}
 
-👤 ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${b.customer.phone}
+👤 ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${phoneText(b.customer.phone)}
 📅 ${dateStr}
 ⏰ ${b.startTime}–${b.endTime}
 💆 ${b.service.nameTh}
@@ -168,6 +169,124 @@ async function sendStaffBookingAlertLoaded(b: BookingNotification): Promise<void
   }
 }
 
+/** Friends booked without a number, and walk-ins, hold a placeholder instead of a phone. */
+const phoneText = (phone: string) => /^(walkin|pos)-/.test(phone) ? "ไม่มีเบอร์" : phone;
+
+// ── Group bookings: one message to whoever booked ───────────────────────────
+
+/** The card for everyone in the group still coming that day, or null when nobody is. */
+async function loadGroupCard(groupId: string, date: Date, variant: BookingFlexVariant) {
+  const day = date.toISOString().slice(0, 10);
+  const g = await prisma.bookingGroup.findUnique({
+    where: { id: groupId },
+    select: {
+      booker: { select: { lineUserId: true, name: true, nickname: true } },
+      bookings: {
+        where: { status: { in: ["PENDING", "CONFIRMED"] }, checkedInAt: null, date: { gte: new Date(`${day}T00:00:00Z`), lte: new Date(`${day}T23:59:59Z`) } },
+        orderBy: [{ startTime: "asc" }, { createdAt: "asc" }],
+        select: {
+          date: true, startTime: true, endTime: true, guestName: true, status: true,
+          branch: true, service: { select: { nameTh: true } }, addons: { select: { addon: { select: { nameTh: true } } } },
+        },
+      },
+    },
+  });
+  if (!g || g.bookings.length === 0) return null;
+  const bookerName = g.booker.nickname || g.booker.name;
+  return {
+    lineUserId: g.booker.lineUserId, count: g.bookings.length, waiting: g.bookings.some((b) => b.status === "PENDING"),
+    card: buildGroupFlex({
+      bookerName, date: g.bookings[0].date, branch: g.bookings[0].branch,
+      people: g.bookings.map((b) => ({
+        name: b.guestName ?? bookerName, startTime: b.startTime, endTime: b.endTime,
+        service: b.service.nameTh, addons: b.addons.map((a) => a.addon.nameTh),
+      })),
+    }, variant),
+  };
+}
+
+/**
+ * Sends a group's card once per kind and day. Several of its bookings reach here
+ * at the same moment (confirm-day, the reminder cron), so the log row is claimed
+ * before sending rather than looked up first.
+ */
+async function sendGroupCard(b: { groupId: string; date: Date }, variant: BookingFlexVariant, kind: Kind, prefix = ""): Promise<SendResult> {
+  const targetId = `${prefix}group:${b.groupId}:${b.date.toISOString().slice(0, 10)}`;
+  const g = await loadGroupCard(b.groupId, b.date, variant);
+  if (!g) return { kind, targetId, status: "SKIPPED", reason: "non_active_status" };
+  // "Confirmed" waits until the shop has confirmed everyone in the group.
+  if (variant === "confirmed" && g.waiting) return { kind, targetId, status: "SKIPPED", reason: "others_pending" };
+  if (!g.lineUserId) return { kind, targetId, status: "SKIPPED", reason: "no_line_link" };
+  try {
+    await prisma.notificationLog.create({ data: { kind, targetId, status: "SENT", recipient: g.lineUserId } });
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2002") return { kind, targetId, status: "SENT", reason: "already" };
+    throw e;
+  }
+  const r = await pushLine(g.lineUserId, [g.card]);
+  if (r.ok) return { kind, targetId, status: "SENT" };
+  // Give the claim back so the next run can try again.
+  await prisma.notificationLog.delete({ where: { kind_targetId: { kind, targetId } } }).catch(() => {});
+  console.error("[notify] group card failed", targetId, r.error);
+  return { kind, targetId, status: "FAILED", reason: r.error };
+}
+
+const loadGroupBookings = (ids: { groupId: string } | { id: { in: string[] } }) => prisma.booking.findMany({
+  where: ids, orderBy: [{ startTime: "asc" }, { createdAt: "asc" }],
+  include: { customer: true, branch: true, service: true, group: { select: { attending: true, booker: { select: { name: true, nickname: true, phone: true, lineUserId: true } } } } },
+});
+
+/** Owners: one in-app notice and one LINE text covering the whole group. */
+async function alertOwnersOfGroup(list: Awaited<ReturnType<typeof loadGroupBookings>>, type: "BOOKING_NEW" | "BOOKING_CANCELLED", heading: string) {
+  const [b] = list, booker = b.group!.booker;
+  const branchShort = b.branch.name.replace(/^err\.day\s*/i, "");
+  const dateStr = b.date.toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" });
+  const title = `${heading} ${list.length} คน · ${branchShort}`;
+  const who = `ผู้จอง ${booker.name}${booker.nickname ? ` (${booker.nickname})` : ""} · ${phoneText(booker.phone)}${b.group!.attending ? "" : " (จองให้เพื่อน)"}`;
+  const body = `${who}\n${dateStr}\n${list.map((x) => `${x.startTime} ${x.guestName ?? (booker.nickname || booker.name)} · ${x.service.nameTh}`).join("\n")}`;
+  const results = await Promise.allSettled([
+    notifyAdmins({ type, title, body, href: `/admin/m/${b.id}`, branchId: b.branchId }),
+    multicastText(STAFF_LINE_IDS, `${title}\n\n${body}`),
+  ]);
+  for (const r of results) if (r.status === "rejected") console.error("[notify] group owner alert failed", r.reason);
+}
+
+export async function sendNewGroupNotifications(groupId: string): Promise<void> {
+  const list = await loadGroupBookings({ groupId });
+  if (list.length === 0) return;
+  const results = await Promise.allSettled([
+    sendGroupCard({ groupId, date: list[0].date }, "created", "BOOKING_CREATED"),
+    alertOwnersOfGroup(list, "BOOKING_NEW", "จองใหม่"),
+    sendGroupBookingNoticeLoaded(list[0], "created"),
+  ]);
+  for (const r of results) if (r.status === "rejected") console.error("[notify] new group failed", r.reason);
+}
+
+/** The booker cancelled several people at once: one message each to them, the owners and the branch. */
+export async function sendGroupCancelled(ids: string[]): Promise<void> {
+  if (ids.length === 1) return sendBookingCancelled(ids[0], { byCustomer: true });
+  const list = await loadGroupBookings({ id: { in: ids } });
+  if (list.length === 0) return;
+  const [b] = list, booker = b.group!.booker;
+  const date = b.date.toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+  const text = `❌ err·day — ยกเลิกการจองแล้วค่ะ
+
+สวัสดีค่ะ คุณ${booker.nickname || booker.name}
+การจองทั้งกลุ่ม ${list.length} คนถูกยกเลิกเรียบร้อยแล้วนะคะ
+
+📅 ${date}
+${list.map((x) => `⏰ ${x.startTime} ${x.guestName ?? (booker.nickname || booker.name)}`).join("\n")}
+📍 ${b.branch.name}
+
+หากต้องการจองใหม่ ทักเราได้เลยนะคะ 🌸`;
+  const results = await Promise.allSettled([
+    booker.lineUserId ? pushText(booker.lineUserId, text) : Promise.resolve(null),
+    alertOwnersOfGroup(list, "BOOKING_CANCELLED", "ลูกค้ายกเลิก"),
+    sendGroupBookingNoticeLoaded(b, "cancelled"),
+  ]);
+  for (const r of results) if (r.status === "rejected") console.error("[notify] group cancelled failed", r.reason);
+}
+
 // ── Booking time-change notification (customer) ───────────────────────────────
 
 /**
@@ -184,9 +303,11 @@ export async function sendBookingTimeChanged(
 ): Promise<void> {
   const b = await prisma.booking.findUnique({
     where:   { id: bookingId },
-    include: { customer: { include: { membership: true } }, branch: true, service: true, staff: true },
+    include: { customer: { include: { membership: true } }, branch: true, service: true, staff: true, group: { select: { booker: { select: { lineUserId: true } } } } },
   });
-  if (!b || !b.customer.lineUserId) return;
+  // Booked in a group: whoever booked gets the message, not the friend.
+  const recipient = b?.group ? b.group.booker.lineUserId : b?.customer.lineUserId;
+  if (!b || !recipient) return;
 
   const dateStr = b.date.toLocaleDateString("th-TH", {
     weekday: "long", day: "numeric", month: "short", year: "numeric",
@@ -198,8 +319,9 @@ export async function sendBookingTimeChanged(
     : null;
 
   // Customer notification — rich Flex card with Map + Reschedule buttons
-  const r = await pushLine(b.customer.lineUserId, [
-    buildBookingFlex(b, "rescheduled", { oldStart, oldEnd, oldDate }),
+  const groupCard = b.groupId ? await loadGroupCard(b.groupId, b.date, "rescheduled") : null;
+  const r = await pushLine(recipient, [
+    groupCard?.card ?? buildBookingFlex(b, "rescheduled", { oldStart, oldEnd, oldDate }),
   ]);
   if (!r.ok) console.error("[notify] time changed (customer) failed", bookingId, r.error);
   else        console.log("[notify] time changed (customer) sent",    bookingId);
@@ -219,7 +341,7 @@ export async function sendBookingTimeChanged(
   const staffText =
 `${oldDate ? "เปลี่ยนวันนัด" : "เปลี่ยนเวลานัด"} - ${branchShort}
 
-👤 ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${b.customer.phone}
+👤 ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${phoneText(b.customer.phone)}${groupCard && groupCard.count > 1 ? `\n👥 กลุ่ม ${groupCard.count} คน` : ""}
 📅 ${oldDateStr ? `${oldDateStr} → ` : ""}${dateStr}
 ⏰ ${oldStart}–${oldEnd} → ${b.startTime}–${b.endTime}
 💆 ${b.service.nameTh}
@@ -246,7 +368,7 @@ export async function sendBookingCancelled(
 ): Promise<void> {
   const b = await prisma.booking.findUnique({
     where:   { id: bookingId },
-    include: { customer: true, branch: true, service: true, staff: true },
+    include: { customer: true, branch: true, service: true, staff: true, group: { select: { booker: { select: { lineUserId: true, name: true, nickname: true } } } } },
   });
   if (!b) return;
 
@@ -255,13 +377,15 @@ export async function sendBookingCancelled(
   });
 
   // Customer notification (skipped silently if no LINE link)
-  const customerLineUserId = b.customer.lineUserId;
+  // Booked in a group: whoever booked gets the message, naming the person cancelled.
+  const told = b.group?.booker ?? b.customer;
+  const customerLineUserId = told.lineUserId;
   const customerTask = customerLineUserId ? (async () => {
     const text =
 `❌ err·day — ยกเลิกการจองแล้วค่ะ
 
-สวัสดีค่ะ คุณ${b.customer.nickname || b.customer.name}
-การจองของคุณถูกยกเลิกเรียบร้อยแล้วนะคะ
+สวัสดีค่ะ คุณ${told.nickname || told.name}
+${b.guestName ? `การจองของ ${b.guestName} ถูกยกเลิกเรียบร้อยแล้วนะคะ` : "การจองของคุณถูกยกเลิกเรียบร้อยแล้วนะคะ"}
 
 📅 ${dateStr}
 ⏰ ${b.startTime} – ${b.endTime}
@@ -281,7 +405,7 @@ export async function sendBookingCancelled(
     type:  "BOOKING_CANCELLED",
     title: `ยกเลิกการจอง · ${branchShort}`,
     body:
-      `(${who}) ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${b.customer.phone}\n` +
+      `(${who}) ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${phoneText(b.customer.phone)}\n` +
       `${dateStr} ${b.startTime}–${b.endTime} · ${b.service.nameTh} · ${b.staff?.name ?? "ไม่ระบุช่าง"}`,
     href:     `/admin/m/${b.id}`,
     branchId: b.branchId,
@@ -292,7 +416,7 @@ export async function sendBookingCancelled(
 `❌ ยกเลิกการจอง - ${branchShort}
 (${who})
 
-👤 ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${b.customer.phone}
+👤 ${b.customer.name}${b.customer.nickname ? ` (${b.customer.nickname})` : ""} · ${phoneText(b.customer.phone)}
 📅 ${dateStr}
 ⏰ ${b.startTime}–${b.endTime}
 💆 ${b.service.nameTh}
@@ -722,6 +846,7 @@ export async function sendBookingConfirmed(bookingId: string): Promise<SendResul
     include: { customer: true, branch: true, service: true, staff: true },
   });
   if (!b) return { kind, targetId: bookingId, status: "FAILED", reason: "not_found" };
+  if (b.groupId) return sendGroupCard({ groupId: b.groupId, date: b.date }, "confirmed", kind);
 
   if (!b.customer.lineUserId) {
     await recordLog({ kind, targetId: bookingId, status: "SKIPPED", error: "no_line_link" });
@@ -748,6 +873,7 @@ export async function sendBookingReminder4h(bookingId: string): Promise<SendResu
     include: { customer: true, branch: true, service: true, staff: true },
   });
   if (!b) return { kind, targetId: bookingId, status: "FAILED", reason: "not_found" };
+  if (b.groupId) return sendGroupCard({ groupId: b.groupId, date: b.date }, "reminder", kind);
 
   if (!b.customer.lineUserId) {
     await recordLog({ kind, targetId: bookingId, status: "SKIPPED", error: "no_line_link" });
@@ -785,6 +911,7 @@ export async function sendBookingReminderDayBefore(bookingId: string): Promise<S
     include: { customer: true, branch: true, service: true, staff: true },
   });
   if (!b) return { kind, targetId, status: "FAILED", reason: "not_found" };
+  if (b.groupId) return sendGroupCard({ groupId: b.groupId, date: b.date }, "dayBefore", kind, "daybefore:");
   if (!b.customer.lineUserId) return { kind, targetId, status: "SKIPPED", reason: "no_line_link" };
   if (b.status === "CANCELLED" || b.status === "COMPLETED" || b.status === "NO_SHOW") {
     return { kind, targetId, status: "SKIPPED", reason: "non_active_status" };
@@ -815,6 +942,7 @@ export async function sendBookingTermsReminder(bookingId: string): Promise<SendR
     include: { customer: true, branch: true, service: true, staff: true },
   });
   if (!b) return { kind, targetId: bookingId, status: "FAILED", reason: "not_found" };
+  if (b.groupId) return sendGroupCard({ groupId: b.groupId, date: b.date }, "termsReminder", kind);
 
   if (!b.customer.lineUserId) {
     await recordLog({ kind, targetId: bookingId, status: "SKIPPED", error: "no_line_link" });
