@@ -37,3 +37,12 @@ export function tarotImagePath(file: string, theme: SeasonalTheme | null): strin
   if (!theme || !TAROT_DECKS.includes(theme)) return `/tarot/${file}`;
   return `/tarot/${theme}/${file.replace(/\.png$/i, ".jpg").replace(/ /g, "-")}`;
 }
+
+/**
+ * The animated layer (transparent APNG, under LINE's 300 KB limit) drawn for the
+ * normal deck only — a season's own deck has different art, so it stays still.
+ */
+export function tarotMotionPath(file: string, theme: SeasonalTheme | null): string | null {
+  if (theme && TAROT_DECKS.includes(theme)) return null;
+  return `/tarot/motion/${file.replace(/ /g, "-")}`;
+}

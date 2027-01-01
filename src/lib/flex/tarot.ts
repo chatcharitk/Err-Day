@@ -6,7 +6,7 @@
  */
 import type { LineMessage } from "@/lib/line-messaging";
 import type { TarotCard } from "./tarot-cards";
-import { seasonalThemeAt, tarotImagePath } from "@/lib/seasonal-theme";
+import { seasonalThemeAt, tarotImagePath, tarotMotionPath } from "@/lib/seasonal-theme";
 
 const PRIMARY  = "#8B1D24";
 const TEXT     = "#3B2A24";
@@ -25,9 +25,14 @@ export function buildTarotFlex(card: TarotCard): LineMessage {
   // URL-encode the filename so spaces ("Wheel of Fortune.png") and other
   // characters work in LINE — which fetches the URL strictly.
   // A season swaps in its own deck (see seasonal-theme.ts).
-  const artPath  = tarotImagePath(card.image, seasonalThemeAt(new Date()))
+  const theme    = seasonalThemeAt(new Date());
+  const artPath  = tarotImagePath(card.image, theme)
     .split("/").map(encodeURIComponent).join("/");
   const imageUrl = `${APP_HOST}${artPath}?v=${TAROT_ART_VERSION}`;
+  const motion   = tarotMotionPath(card.image, theme);
+  const motionUrl = motion && `${APP_HOST}${motion}?v=${TAROT_ART_VERSION}`;
+  // 5:8 matches the tarot card PNGs (720x1152)
+  const cardSize = { size: "full", aspectRatio: "5:8", aspectMode: "cover" };
   const bookUrl  = `${APP_HOST}/book`;
 
   return {
@@ -37,13 +42,17 @@ export function buildTarotFlex(card: TarotCard): LineMessage {
       type: "bubble",
       size: "kilo",
       // ── Hero image ────────────────────────────────────────────────────────
+      // The still card, with a see-through animated layer on top (sparkles, blinks,
+      // swaying). If LINE can't play it, the still card simply shows.
       hero: {
-        type:        "image",
-        url:         imageUrl,
-        size:        "full",
-        aspectRatio: "5:8",     // matches the tarot card PNGs (720x1152)
-        aspectMode:  "cover",
-        backgroundColor: BG_BEIGE,
+        type: "box", layout: "vertical", paddingAll: "0px", backgroundColor: BG_BEIGE,
+        contents: [
+          { type: "image", url: imageUrl, ...cardSize },
+          ...(motionUrl ? [{
+            type: "image", url: motionUrl, ...cardSize, animated: true,
+            position: "absolute", offsetTop: "0px", offsetStart: "0px",
+          }] : []),
+        ],
       },
       // ── Body ──────────────────────────────────────────────────────────────
       body: {
