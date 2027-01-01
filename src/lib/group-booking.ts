@@ -7,7 +7,7 @@ import { branchHoursOn } from "@/lib/branch-hours";
 import { onlineStartTimes } from "@/lib/slots";
 import { bangkokTodayKey, bangkokYmdOf, hasMemberPricingOnDate, serviceMemberRate } from "@/lib/member-pricing";
 import { resolveServicePrice } from "@/lib/promotions";
-import { maxGroupSize, planGroup } from "@/lib/group-plan";
+import { maxGroupSize, personEnd, planGroup } from "@/lib/group-plan";
 import { BOOKING_TERMS_VERSION } from "@/lib/terms";
 import type { VerifiedLineProfile } from "@/lib/line-auth";
 
@@ -197,19 +197,20 @@ async function prepare(line: VerifiedLineProfile, req: GroupRequest) {
       saved: Math.max(0, priceAs(false) - priceAs(member)),
     };
   }));
-  const plan = (snapshot: DaySnapshot) => planGroup(snapshot, startTime,
-    lines.map((l) => ({ duration: l.service.duration, colour: l.service.service.advanceBookingRequired })), hours.close);
-  return { branch, ymd, startTime, attending, lines, booker, typedName, typedPhone, plan };
+  const timed = lines.map((l) => ({ duration: l.service.duration, colour: l.service.service.advanceBookingRequired }));
+  const plan = (snapshot: DaySnapshot) => planGroup(snapshot, startTime, timed, hours.close);
+  const endOf = (i: number, from: string) => personEnd(from, timed[i], hours.close);
+  return { branch, ymd, startTime, attending, lines, booker, typedName, typedPhone, plan, endOf };
 }
 
 export async function quoteGroup(line: VerifiedLineProfile, req: GroupRequest): Promise<GroupQuote> {
   const friends = (Array.isArray(req.people) ? req.people : []).filter((p) => phoneDigits(p?.phone)).length;
   await countLookups(line.userId, friends);
-  const { branch, ymd, lines, plan } = await prepare(line, req);
+  const { branch, ymd, lines, plan, endOf } = await prepare(line, req);
   const starts = plan(await loadDaySnapshot(branch.id, ymd));
   if (!starts) throw taken();
   return {
-    people: lines.map((l, i) => ({ start: starts[i], end: addMinutes(starts[i], l.service.duration), price: l.price, saved: l.saved, member: l.member })),
+    people: lines.map((l, i) => ({ start: starts[i], end: endOf(i, starts[i]), price: l.price, saved: l.saved, member: l.member })),
     total: lines.reduce((n, l) => n + l.price, 0), saved: lines.reduce((n, l) => n + l.saved, 0),
   };
 }
@@ -255,7 +256,7 @@ export async function createGroup(line: VerifiedLineProfile, req: GroupRequest):
       await tx.booking.create({
         data: {
           branchId: g.branch.id, serviceId: l.serviceId, customerId, date,
-          startTime: starts[i], endTime: addMinutes(starts[i], l.service.duration), status: "PENDING",
+          startTime: starts[i], endTime: g.endOf(i, starts[i]), status: "PENDING",
           totalPrice: l.price,
           commissionSatang: l.service.service.commissionSatang + l.extras.reduce((n, a) => n + a.commissionSatang, 0),
           // Staff see this on every screen that shows the booking. No phone number here.
@@ -313,7 +314,7 @@ async function openGroup(groupId: string, lineUserId: string) {
         select: {
           id: true, branchId: true, serviceId: true, customerId: true, staffId: true, date: true, startTime: true, endTime: true,
           totalPrice: true, paidAt: true, checkedInAt: true, couponCampaignId: true,
-          service: { select: { advanceBookingRequired: true, endsOn: true } },
+          service: { select: { advanceBookingRequired: true, endsOn: true, branches: { select: { branchId: true, duration: true } } } },
         },
       },
     },
@@ -338,7 +339,12 @@ function movable(bookings: OpenBooking[]) {
     throw new GroupError("contact", "การจองนี้ย้ายออนไลน์ไม่ได้ กรุณาติดต่อร้าน", "This booking can't be moved online. Please contact the salon.", 409);
   }
 }
-const planPeople = (bookings: OpenBooking[]) => bookings.map((b) => ({ duration: timeToMins(b.endTime) - timeToMins(b.startTime), colour: b.service.advanceBookingRequired }));
+const planPeople = (bookings: OpenBooking[]) => bookings.map((b) => {
+  const booked = timeToMins(b.endTime) - timeToMins(b.startTime), colour = b.service.advanceBookingRequired;
+  // A late colour booking was cut short at closing: moved earlier, it needs its full length again.
+  const full = colour ? b.service.branches.find((s) => s.branchId === b.branchId)?.duration ?? 0 : 0;
+  return { duration: Math.max(booked, full), colour };
+});
 const without = (s: DaySnapshot, bookings: { id: string }[]): DaySnapshot => ({ ...s, bookings: s.bookings.filter((x) => !bookings.some((b) => b.id === x.id)) });
 
 /** Times the whole group could move to on that day (its own places count as free). */
@@ -381,7 +387,7 @@ export async function moveGroup(groupId: string, lineUserId: string, ymd: unknow
     const people = planPeople(bookings), starts = planGroup(snapshot, startTime, people, hours.close);
     if (!starts) throw taken();
     for (const [i, b] of bookings.entries()) {
-      const end = addMinutes(starts[i], people[i].duration);
+      const end = personEnd(starts[i], people[i], hours.close);
       // The chosen stylist stays when free at the new time; otherwise the shop picks again.
       const staffId = b.staffId && evaluateCapacity(snapshot, starts[i], end, b.staffId).ok ? b.staffId : null;
       const done = await tx.booking.updateMany({

@@ -8,6 +8,8 @@ import { getPromotionServicePrice } from "@/lib/promotions";
 import { bookingRuleProblem, lockCampaignSlot } from "@/lib/coupon-booking";
 import { quoteCoupon } from "@/lib/coupon-rules";
 import { withCommission } from "@/lib/commission";
+import { branchHoursOn } from "@/lib/branch-hours";
+import { bookedUntil, onlineStartTimes } from "@/lib/slots";
 
 const CANCELLATION_CUTOFF_MS = 30 * 60 * 1000;
 
@@ -79,7 +81,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     // Look up BranchService to get duration + price for the (possibly new) branch
     const bs = await prisma.branchService.findUnique({
       where: { branchId_serviceId: { branchId: newBranchId, serviceId: newServiceId } },
-      include: { service: true },
+      include: { service: true, branch: { select: { openTime: true, closeTime: true } } },
     });
     if (!bs || !bs.isActive) {
       return NextResponse.json({ error: "This service is not offered at the selected branch" }, { status: 400 });
@@ -94,7 +96,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "This service is not available for online booking" }, { status: 403 });
     }
 
-    const newEndTime = addMinutes(newStartTime, bs.duration);
+    // Hair colour: last start two hours before closing, booked until closing at the latest.
+    const colour = bs.service.advanceBookingRequired;
+    const { open, close } = branchHoursOn({ id: newBranchId, ...bs.branch }, newDate);
+    const newEndTime = bookedUntil(addMinutes(newStartTime, bs.duration), close, colour);
 
     // Booked with a code: a move must stay inside the code's rules, and onto a
     // day that still has a slot (checked again under the lock below).
@@ -102,6 +107,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       ? await prisma.couponCampaign.findUnique({ where: { id: booking.couponCampaignId } })
       : null;
     const moved = newDate !== booking.date.toISOString().slice(0, 10) || newBranchId !== booking.branchId || newServiceId !== booking.serviceId;
+    if (colour && (moved || newStartTime !== booking.startTime) && !onlineStartTimes(open, close, true).includes(newStartTime)) {
+      return NextResponse.json({ error: "Time slot not available" }, { status: 409 });
+    }
     if (campaign && moved) {
       const problem = bookingRuleProblem(campaign, { branchId: newBranchId, serviceId: newServiceId, category: bs.service.category, ymd: newDate });
       if (problem) return NextResponse.json({ error: `เปลี่ยนไม่ได้ เพราะจองด้วยโค้ด ${campaign.code}: ${problem}` }, { status: 409 });

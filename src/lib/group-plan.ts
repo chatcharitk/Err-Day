@@ -1,5 +1,5 @@
 import { addMinutes, evaluateCapacity, timeToMins, type DaySnapshot } from "@/lib/capacity";
-import { SLOT_STEP } from "@/lib/slots";
+import { bookedUntil, COLOUR_LAST_START, SLOT_STEP } from "@/lib/slots";
 
 /**
  * Times for a group: the first person starts at the chosen time, the others at
@@ -12,10 +12,11 @@ export const MAX_GROUP = 4;
 /** Offsets tried for everyone after the first. (Spelled out as a list: the production
  *  build drops an imported constant used in `+=`.) */
 const LATER = Array.from({ length: MAX_STAGGER / SLOT_STEP + 1 }, (_, i) => i * SLOT_STEP);
-/** Hair colour starts only within these hours (the same rule as booking alone). */
-const COLOUR_FROM = "11:00", COLOUR_TO = "16:00";
 
 export interface PlanPerson { duration: number; colour: boolean }
+
+/** When this person is done (hair colour: by closing at the latest). */
+export const personEnd = (from: string, p: PlanPerson, close: string) => bookedUntil(addMinutes(from, p.duration), close, p.colour);
 
 /** Largest group a branch takes: never more than its own online limit. */
 export const maxGroupSize = (onlineCap: number | null) => Math.min(MAX_GROUP, onlineCap ?? MAX_GROUP);
@@ -31,9 +32,9 @@ export function planGroup(snapshot: DaySnapshot, start: string, people: PlanPers
     const fits = order.every((who, k) => {
       const { duration, colour } = people[who];
       for (const late of k === 0 ? [0] : LATER) {
-        if (timeToMins(start) + late + duration > timeToMins(close)) return false;
-        const from = addMinutes(start, late), to = addMinutes(from, duration);
-        if (colour && (from < COLOUR_FROM || from > COLOUR_TO)) continue;
+        // Hair colour may start until two hours before closing; the rest must finish by closing.
+        if (timeToMins(start) + late + (colour ? COLOUR_LAST_START : duration) > timeToMins(close)) return false;
+        const from = addMinutes(start, late), to = personEnd(from, people[who], close);
         if (!evaluateCapacity({ ...snapshot, bookings }, from, to, null, true).ok) continue;
         starts[who] = from;
         bookings = [...bookings, { id: `new-${who}`, startTime: from, endTime: to, staffId: null }];

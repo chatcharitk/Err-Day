@@ -724,13 +724,13 @@ export function RescheduleModal({
     setLoadingSlots(true);
     setTakenSlots([]);
     const localDate = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
-    const params = new URLSearchParams({ branchId, date: localDate, duration: String(duration) });
+    const params = new URLSearchParams({ branchId, date: localDate, duration: String(duration), serviceId });
     fetch(`/api/availability?${params}`)
       .then((r) => r.json())
       .then((data) => { setTakenSlots(data.taken ?? []); setDaySlots(Array.isArray(data.slots) ? data.slots : null); })
       .catch(() => {})
       .finally(() => setLoadingSlots(false));
-  }, [branchId, date, duration]);
+  }, [branchId, date, duration, serviceId]);
 
   const handleSave = async () => {
     setSaving(true);

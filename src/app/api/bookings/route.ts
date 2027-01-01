@@ -10,12 +10,14 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { BOOKING_TERMS_VERSION } from "@/lib/terms";
 import { bookingRuleProblem, campaignByCode, couponNote, holdCampaignCoupon, lockCampaignSlot } from "@/lib/coupon-booking";
 import { quoteCoupon } from "@/lib/coupon-rules";
+import { branchHoursOn } from "@/lib/branch-hours";
+import { bookedUntil, onlineStartTimes } from "@/lib/slots";
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const {
-      branchId, serviceId, staffId, date, startTime, endTime,
+      branchId, serviceId, staffId, date, startTime, endTime: requestedEnd,
       totalPrice, name, nickname, phone, email, dateOfBirth, notes, internalNotes, addonIds,
       lineUserId, linePictureUrl, lineDisplayName, // from Line LIFF
       skipConflictCheck,            // trusted flag for POS / admin use
@@ -58,7 +60,7 @@ export async function POST(request: Request) {
     }
 
     // For walk-in bookings name/phone are optional; everything else is required
-    if (!branchId || !serviceId || !date || !startTime || !endTime) {
+    if (!branchId || !serviceId || !date || !startTime || !requestedEnd) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
     if (!isWalkin && (!name || !phone)) {
@@ -82,16 +84,27 @@ export async function POST(request: Request) {
       );
     }
 
+    let endTime: string = requestedEnd;
+
     // Internal-only services (e.g. cutting) are not offered to customers — only
     // a signed-in admin may book them. Verified server-side, same as above.
     if (!isAdminCaller) {
-      const svc = await prisma.service.findUnique({ where: { id: serviceId }, select: { isPublic: true, endsOn: true } });
+      const svc = await prisma.service.findUnique({ where: { id: serviceId }, select: { isPublic: true, endsOn: true, advanceBookingRequired: true } });
       if (svc && !svc.isPublic) {
         return NextResponse.json({ error: "บริการนี้ไม่เปิดให้จองออนไลน์" }, { status: 403 });
       }
       // Time-limited menu item: not bookable for an appointment after its last day.
       if (svc && !serviceOfferedOn(svc, String(date))) {
         return NextResponse.json({ error: "บริการนี้ไม่เปิดให้นัดหมายในวันที่เลือก" }, { status: 400 });
+      }
+      // Hair colour: last start two hours before closing, booked until closing at the latest.
+      if (svc?.advanceBookingRequired) {
+        const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { openTime: true, closeTime: true } });
+        const { open, close } = branchHoursOn({ id: branchId, ...branch }, String(date));
+        if (!onlineStartTimes(open, close, true).includes(startTime)) {
+          return NextResponse.json({ error: "เวลานี้จองทำสีไม่ได้ กรุณาเลือกเวลาอื่น" }, { status: 409 });
+        }
+        endTime = bookedUntil(endTime, close, true);
       }
     }
 

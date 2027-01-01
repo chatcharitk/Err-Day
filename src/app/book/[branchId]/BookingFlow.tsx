@@ -28,9 +28,6 @@ interface Props {
   modeSlot?: ReactNode;
 }
 
-// Hair colour is a long service — restrict to a sensible window regardless of branch hours
-const HAIR_COLOR_SLOTS = ["11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00"];
-
 /** A code typed on the booking page (bookable coupon campaign) with its days left. */
 interface CodeQuota {
   code: string; name: string; terms: string | null; valueLabel: string;
@@ -61,7 +58,7 @@ async function fetchIsMember(phone: string, ymd: string): Promise<boolean> {
 const T = {
   th: {
     me: "ฉัน", meMember: "คุณเป็นสมาชิก ใช้ราคาสมาชิกให้แล้ว", notSigned: "เข้าสู่ระบบ LINE เพื่อใช้ราคาสมาชิกและรับแจ้งเตือน", login: "เข้าสู่ระบบ",
-    when: "เลือกวันและเวลา", whenSub: "เลือกเวลาที่สะดวก", colorHours: "ย้อมผมให้บริการเฉพาะ 11:00–16:00 น.", loading: "กำลังโหลด...", min: "นาที",
+    when: "เลือกวันและเวลา", whenSub: "เลือกเวลาที่สะดวก", loading: "กำลังโหลด...", min: "นาที",
     none: "วันนี้ไม่มีเวลาว่าง กรุณาเลือกวันอื่น", notThatDay: "บริการหรือบริการเสริมที่เลือกไม่เปิดให้นัดหมายในวันนี้ กรุณาเลือกวันอื่น",
     who: "ข้อมูลผู้จอง", whoSub: "ร้านจะแจ้งทุกอย่างทาง LINE ของคุณ", edit: "แก้ไข", name: "ชื่อ-นามสกุล", nick: "ชื่อเล่น", tel: "เบอร์โทร", notes: "หมายเหตุถึงร้าน", notesPh: "แจ้งความต้องการเพิ่มเติม",
     check: "ตรวจสอบการจอง", total: "ยอดรวม", saved: "ราคาสมาชิกช่วยประหยัด", code: "โค้ด", pay: "ชำระที่ร้าน", booker: "ผู้จอง",
@@ -70,7 +67,7 @@ const T = {
   },
   en: {
     me: "Me", meMember: "You're a member. Member price applied.", notSigned: "Sign in with LINE for member prices and updates", login: "Sign in",
-    when: "Date & time", whenSub: "Choose a time", colorHours: "Hair color services available 11:00–16:00 only", loading: "Loading...", min: "min",
+    when: "Date & time", whenSub: "Choose a time", loading: "Loading...", min: "min",
     none: "No free times on this day. Please try another day.", notThatDay: "The chosen service or add-on isn't offered on this day. Please try another day.",
     who: "Your details", whoSub: "We'll send everything to your LINE", edit: "Edit", name: "Full name", nick: "Nickname", tel: "Phone", notes: "Note to the salon", notesPh: "Any special requests",
     check: "Review booking", total: "Total", saved: "Member price saves you", code: "Code", pay: "Pay at the salon", booker: "Booked by",
@@ -156,18 +153,17 @@ export default function BookingFlow({ branch, branchServices, addons, modeSlot }
 
   const selected = branchServices.find((bs) => bs.serviceId === serviceId) ?? null;
   const chosenAddons = addons.filter((a) => addonIds.includes(a.id));
-  const isHairColor = selected?.service.advanceBookingRequired ?? false;
   const hours = branchHoursOn(branch, day);
-  const slots = isHairColor ? HAIR_COLOR_SLOTS : onlineStartTimes(hours.open, hours.close);
+  const slots = onlineStartTimes(hours.open, hours.close, selected?.service.advanceBookingRequired);
   /** The service and add-ons are all still offered on that day. */
   const offered = (ymd: string) => offeredOn(selected?.service.endsOn, ymd) && chosenAddons.every((a) => offeredOn(a.availableUntil, ymd));
 
-  const freeKey = `${day}|${selected?.duration ?? ""}`;
+  const freeKey = `${day}|${selected?.duration ?? ""}|${serviceId ?? ""}`;
   useEffect(() => {
     if (step !== 1) return;
-    const [date, duration] = freeKey.split("|");
+    const [date, duration, service] = freeKey.split("|");
     let alive = true;
-    fetch(`/api/availability?${new URLSearchParams({ branchId: branch.id, date, duration })}`)
+    fetch(`/api/availability?${new URLSearchParams({ branchId: branch.id, date, duration, serviceId: service })}`)
       .then((r) => r.ok ? r.json() : Promise.reject(r))
       .then((d) => { if (alive) setFree({ key: freeKey, taken: d.taken ?? [] }); })
       .catch(() => { if (alive) { setFree(null); setError(T[lang].fail); } });
@@ -355,7 +351,7 @@ export default function BookingFlow({ branch, branchServices, addons, modeSlot }
         {step === 1 && (
           <>
             <h2 className="text-2xl font-semibold">{t.when}</h2>
-            <p className="text-sm mb-4" style={{ color: C.muted }}>{isHairColor ? t.colorHours : t.whenSub}</p>
+            <p className="text-sm mb-4" style={{ color: C.muted }}>{t.whenSub}</p>
             {codeOffered && (
               <div className="bg-white rounded-xl border p-4 mb-4" style={{ borderColor: activeCode ? "#B52F3A" : "#EADDD4" }}>
                 {activeCode ? (

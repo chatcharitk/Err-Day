@@ -1,4 +1,4 @@
-import { onlineStartTimes } from "@/lib/slots";
+import { bookedUntil, onlineStartTimes } from "@/lib/slots";
 /**
  * Capacity & availability — single source of truth.
  *
@@ -352,10 +352,11 @@ export async function getTakenSlots(
   excludeBookingId?: string,
   openTime  = "08:00",   // Mon–Sat default; caller passes "10:00" for Sunday
   closeTime = "21:00",
+  colour    = false,     // hair colour: earlier last start, ends by closing (lib/slots.ts)
 ): Promise<string[]> {
   const snapshot = await loadDaySnapshot(branchId, date, excludeBookingId);
   // closeTime = the branch's closing time; the bookable start list is shared with the customer pages.
-  const slots  = onlineStartTimes(openTime, closeTime);
+  const slots  = onlineStartTimes(openTime, closeTime, colour);
   const taken: string[] = [];
 
   // Past-slot cutoff + minimum lead time. For today's date, mark any slot
@@ -377,7 +378,7 @@ export async function getTakenSlots(
       taken.push(slot);
       continue;
     }
-    const slotEnd = addMinutes(slot, duration);
+    const slotEnd = bookedUntil(addMinutes(slot, duration), closeTime, colour);
     const result  = evaluateCapacity(snapshot, slot, slotEnd, staffId, /* online */ true);
     if (!result.ok) taken.push(slot);
   }
