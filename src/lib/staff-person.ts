@@ -80,7 +80,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
  */
 export const PERSON_FIELDS = [
   "name", "phone", "avatarUrl", "commissionRate", "passcodeHash", "passcodeEnc",
-  "payType", "baseSatang", "payCadence", "otRateSatang", "normalWorkMinutes",
+  "payType", "baseSatang", "payCadence", "otRateSatang", "normalWorkMinutes", "weeklyOff",
 ] as const;
 
 /** Every row id (active or not) of the person that owns `staffId`. */

@@ -22,7 +22,7 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, phone, branchId, commissionRate, isActive,
+    const { name, phone, weeklyOff, branchId, commissionRate, isActive,
             payType, baseSatang, payCadence, otRateSatang, normalWorkMinutes, sso } = body;
 
     const financeEdit = [payType, baseSatang, payCadence, otRateSatang, normalWorkMinutes, sso].some(v => v !== undefined);
@@ -41,12 +41,18 @@ export async function PATCH(
       return NextResponse.json({ error: "invalid payCadence" }, { status: 400 });
     }
 
+    if (weeklyOff !== undefined && !(Array.isArray(weeklyOff) && weeklyOff.length < 7
+      && new Set(weeklyOff).size === weeklyOff.length && weeklyOff.every(n => Number.isInteger(n) && n >= 0 && n <= 6))) {
+      return NextResponse.json({ error: "วันหยุดประจำไม่ถูกต้อง" }, { status: 400 });
+    }
+
     // Name, phone, commission and pay belong to the PERSON: apply them to every
     // branch row that shares this phone (see PERSON_FIELDS). Branch / active
     // stay on this row only.
     const shared: Prisma.StaffUpdateManyMutationInput = {
       ...(name !== undefined ? { name: name.trim() } : {}),
       ...(phone !== undefined ? { phone: phone?.trim() || null } : {}),
+      ...(weeklyOff !== undefined ? { weeklyOff } : {}),
       ...(commissionRate !== undefined ? { commissionRate: Number(commissionRate) } : {}),
       ...(normalWorkMinutes !== undefined ? { normalWorkMinutes } : {}),
       // ── Payroll config ──

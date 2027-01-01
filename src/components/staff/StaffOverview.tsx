@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight, Search, UserPlus, X } from "lucide-react";
 import type { BranchLite, StaffOverviewRow, TodaySlot } from "@/lib/staff-profile";
 import type { PayBalance } from "@/lib/payslip-shared";
-import { STATUS_META, type TodayStatus } from "@/lib/staff-status";
+import { STATUS_META, weeklyOffText, type TodayStatus } from "@/lib/staff-status";
 import { Avatar, BORDER, MUTED, PRIMARY, SOFT, StatusPill, TEXT, WARN, baht, dateTh, hm, hrs, inputCls, payLabel, send } from "./ui";
 
 interface Props {
@@ -134,6 +134,7 @@ export default function StaffOverview({ people, branches, basePath, initialBranc
                 <span className="flex items-baseline justify-between gap-3 mt-2 pt-2 border-t @4xl:border-0 @4xl:contents text-sm" style={{ borderColor: "#F3E8DF" }}>
                   <span style={{ color: MUTED }}>
                     <span className="@4xl:hidden">หยุดถัดไป </span>{p.nextOff ? dateTh(p.nextOff) : "—"}
+                    {p.weeklyOff.length > 0 && <span className="block text-xs">หยุด{weeklyOffText(p.weeklyOff)}</span>}
                   </span>
                   <span className="font-medium tabular-nums text-right" style={p.pay && p.pay.baseSatang <= 0 ? { color: WARN } : undefined}>
                     {p.pay ? payLabel(p.pay) : "—"}

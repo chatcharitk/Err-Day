@@ -142,6 +142,9 @@ model Staff {
   /// (MONTHLY: baseSatang/240 i.e. /(30*8); DAILY: baseSatang/8).
   otRateSatang   Int?
   normalWorkMinutes Int         @default(540)
+  /// วันหยุดประจำ: weekdays normally off, 0 = Sunday … 6 = Saturday. Information
+  /// only; the planned shifts still decide who works on a day. Empty = not set.
+  weeklyOff      Int[]          @default([])
   attendance     StaffAttendance[]
   payee          Vendor?
   blockedSlots   BlockedSlot[]

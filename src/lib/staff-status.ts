@@ -35,4 +35,13 @@ export function daysWithoutShift(shiftDays: string[], from: string): string[] {
   return out;
 }
 
+/** Weekdays Monday first; the number is JavaScript's (0 = Sunday). */
+export const WEEKDAYS = [[1, "จันทร์"], [2, "อังคาร"], [3, "พุธ"], [4, "พฤหัส"], [5, "ศุกร์"], [6, "เสาร์"], [0, "อาทิตย์"]] as const;
+
+/** "ทุกวันพุธ", "ทุกวันพุธ และศุกร์"; null when not set. */
+export function weeklyOffText(days: number[]): string | null {
+  const names = WEEKDAYS.filter(([n]) => days.includes(n)).map(([, label]) => label);
+  return names.length ? `ทุกวัน${names.join(" และ")}` : null;
+}
+
 export const nextDay = (ymd: string) => new Date(Date.parse(ymd + "T12:00:00Z") + 86400000).toISOString().slice(0, 10);

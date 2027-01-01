@@ -42,6 +42,7 @@ export interface StaffOverviewRow {
   status: TodayStatus;
   today: TodaySlot[];
   nextOff: string | null;
+  weeklyOff: number[];
   month: { days: number; lateDays: number; missing: number; otHours: number };
   /** Null for an admin who may not see pay. */
   pay: { payType: PayTypeKey; baseSatang: number; balance: PayBalance | null } | null;
@@ -63,7 +64,7 @@ export async function staffOverview(canSeePay: boolean): Promise<{ branches: Bra
       where: { isActive: true },
       orderBy: { name: "asc" },
       select: {
-        id: true, name: true, phone: true, avatarUrl: true, branchId: true, passcodeHash: true,
+        id: true, name: true, phone: true, avatarUrl: true, branchId: true, passcodeHash: true, weeklyOff: true,
         payType: true, baseSatang: true,
       },
     }),
@@ -96,6 +97,7 @@ export async function staffOverview(canSeePay: boolean): Promise<{ branches: Bra
       status: todayStatus(slots, now),
       today: slots,
       nextOff: nextOff(futureShifts.filter(x => ids.has(x.staffId)).map(x => ymdOf(x.date)), today),
+      weeklyOff: main.weeklyOff,
       month: monthStats(mine),
       pay: canSeePay ? { payType: main.payType, baseSatang: main.baseSatang, balance: (main.baseSatang > 0 && balances?.get(key)) || null } : null,
     };
@@ -180,6 +182,8 @@ export interface StaffProfileData {
   status: TodayStatus;
   todaySlots: TodaySlot[];
   nextOff: string | null;
+  /** วันหยุดประจำ, 0 = Sunday. */
+  weeklyOff: number[];
   stats: ReturnType<typeof monthStats>;
   jobs: number;
   shifts: ProfileShift[];
@@ -286,6 +290,7 @@ export async function staffProfile(staffId: string, month: string, canSeePay: bo
     status: todayStatus(todaySlots, nowHm()),
     todaySlots,
     nextOff: nextOff(future.map(x => ymdOf(x.date)), today),
+    weeklyOff: main.weeklyOff,
     stats: monthStats(logs),
     jobs,
     shifts: shifts.map(s => ({

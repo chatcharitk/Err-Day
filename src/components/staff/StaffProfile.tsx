@@ -7,7 +7,7 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, KeyRound, Pencil, Phone, T
 import type { ProfileLog, StaffProfileData } from "@/lib/staff-profile";
 import { PAY_CADENCES, PAY_TYPES, paidPerDay } from "@/lib/payslip-shared";
 import { ssoCeiling } from "@/lib/sso";
-import { daysWithoutShift } from "@/lib/staff-status";
+import { daysWithoutShift, WEEKDAYS, weeklyOffText } from "@/lib/staff-status";
 import BalanceCard from "./BalanceCard";
 import { ClockForm } from "./ClockEditor";
 import ShiftCalendar from "./ShiftCalendar";
@@ -44,7 +44,7 @@ export default function StaffProfile({ data: d, basePath }: { data: StaffProfile
               <h1 className="text-xl font-semibold">{d.name}</h1>
               {d.isActive ? <StatusPill status={d.status} /> : <span className="text-sm" style={{ color: WARN }}>ออกแล้ว</span>}
             </div>
-            <p className="text-sm" style={{ color: MUTED }}>{d.rows.map(r => r.branch).join(" · ") || "ไม่มีสาขา"}</p>
+            <p className="text-sm" style={{ color: MUTED }}>{d.rows.map(r => r.branch).join(" · ") || "ไม่มีสาขา"}{d.weeklyOff.length > 0 && ` · หยุด${weeklyOffText(d.weeklyOff)}`}</p>
           </div>
           {d.phone && (
             <a href={`tel:${d.phone.replace(/[^\d+]/g, "")}`} aria-label={`โทรหา ${d.name}`}
@@ -402,14 +402,15 @@ function InfoCard({ d }: { d: StaffProfileData }) {
   const { busy, err, setErr, save } = useSave(close);
   const [name, setName] = useState(d.name);
   const [phone, setPhone] = useState(d.phone ?? "");
+  const [off, setOff] = useState(d.weeklyOff);
   const [pin, setPin] = useState("");
   const st = { borderColor: BORDER, color: TEXT };
-  const open = (m: "edit" | "pin") => { setName(d.name); setPhone(d.phone ?? ""); setPin(""); setErr(""); setMode(m); };
+  const open = (m: "edit" | "pin") => { setName(d.name); setPhone(d.phone ?? ""); setOff(d.weeklyOff); setPin(""); setErr(""); setMode(m); };
 
   return (
     <Card title="ข้อมูลพนักงาน" action={mode === "view" && <EditBtn onClick={() => open("edit")}>แก้ไข</EditBtn>}>
       {mode === "edit" && (
-        <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (!name.trim()) { setErr("ใส่ชื่อก่อน"); return; } save(`/api/admin/staff/${d.id}`, "PATCH", { name: name.trim(), phone: phone.trim() }); }}>
+        <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (!name.trim()) { setErr("ใส่ชื่อก่อน"); return; } save(`/api/admin/staff/${d.id}`, "PATCH", { name: name.trim(), phone: phone.trim(), weeklyOff: off }); }}>
           <label className="block text-xs" style={{ color: MUTED }}>ชื่อ
             <input value={name} onChange={e => setName(e.target.value)} className={`${inputCls} mt-1`} style={st} />
           </label>
@@ -417,6 +418,18 @@ function InfoCard({ d }: { d: StaffProfileData }) {
             <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className={`${inputCls} mt-1`} style={st} />
           </label>
           <p className="text-xs" style={{ color: MUTED }}>เบอร์ใช้เชื่อมคนเดียวกันข้ามสาขา ถ้าใส่เบอร์ที่ตรงกับคนอื่นในระบบ จะรวมเป็นคนเดียวกัน</p>
+          <div role="group" aria-label="วันหยุดประจำ">
+            <p className="text-xs mb-1.5" style={{ color: MUTED }}>วันหยุดประจำ (เลือกได้มากกว่า 1 วัน)</p>
+            <div className="flex flex-wrap gap-2">
+              {WEEKDAYS.map(([n, label]) => {
+                const on = off.includes(n);
+                return (
+                  <button key={n} type="button" aria-pressed={on} onClick={() => setOff(on ? off.filter(x => x !== n) : [...off, n])}
+                    className="h-10 px-3 rounded-lg text-sm" style={on ? { background: PRIMARY, color: "white", border: `1px solid ${PRIMARY}` } : { background: "white", border: `1px solid ${BORDER}` }}>{label}</button>
+                );
+              })}
+            </div>
+          </div>
           <SaveBar busy={busy} err={err} onCancel={close} />
         </form>
       )}
@@ -434,6 +447,7 @@ function InfoCard({ d }: { d: StaffProfileData }) {
           {d.legalName && <Row label="ชื่อจริง">{d.legalName}</Row>}
           <Row label="เบอร์โทร">{d.phone ?? <span style={{ color: WARN }}>ยังไม่มี</span>}</Row>
           <Row label="กะแรกในระบบ">{d.firstShift ? dateTh(d.firstShift, { day: "numeric", month: "short", year: "numeric" }) : "—"}</Row>
+          <Row label="วันหยุดประจำ">{weeklyOffText(d.weeklyOff) ?? <span style={{ color: MUTED }}>ยังไม่ได้ใส่</span>}</Row>
           <Row label="หยุดครั้งถัดไป">{d.nextOff ? dateTh(d.nextOff) : "—"}</Row>
           <Row label="เข้าแอปพนักงานล่าสุด">{d.lastLoginAt ? `${dateTh(new Date(Date.parse(d.lastLoginAt) + 7 * 3600000).toISOString().slice(0, 10), { day: "numeric", month: "short" })} ${hm(d.lastLoginAt)}` : "ยังไม่เคย"}</Row>
           <Row label="PIN เข้าแอป">{d.hasPin ? <b className="font-semibold tracking-widest">{d.pin ?? "••••"}</b> : <span style={{ color: WARN }}>ยังไม่ได้ตั้ง</span>}</Row>
