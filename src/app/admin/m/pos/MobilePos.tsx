@@ -1,5 +1,6 @@
 "use client";
 
+import { MEMBER_EXCEPT_WASH_SKU, memberPriceApplies, readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import { HeldMembershipCheck } from "@/components/admin/HeldMembershipBanner";
 import CheerPicker, { cheersPayload, type CheerLine } from "@/components/CheerPicker";
 import CommissionPicker, { commissionPayload, commissionRows, NO_PICKS, type CommissionPicks } from "@/components/CommissionPicker";
@@ -91,7 +92,7 @@ interface PrefillBooking {
   serviceName: string;
   totalPrice:  number;
   /** Server-resolved membership flag — price correct from first render. */
-  isMember:    boolean;
+  isMember:    MemberPricing;
   /** Add-ons already attached to the booking (snapshot prices). */
   addons:      { addonId: string; name: string; price: number }[];
   /** Booked with this coupon code — the coupon is applied below, not as a manual discount. */
@@ -133,7 +134,7 @@ function getServiceMemberPrice(bs: BS): number {
   return applyDiscount(bs.price, bs.service.memberDiscountPercent ?? 0);
 }
 
-function getServicePrices(bs: BS, isMember: boolean) {
+function getServicePrices(bs: BS, isMember: MemberPricing) {
   const promo = getPromotionServicePrice(bs.serviceId, new Date(), isMember);
   const basePromo = getPromotionServicePrice(bs.serviceId, new Date(), false);
   return {
@@ -156,9 +157,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
   const [memberInfo,     setMemberInfo]     = useState<MemberInfo | null>(null);
   const [memberRefresh, setMemberRefresh] = useState(0);
   const [activePackages, setActivePackages] = useState<ActivePackage[]>(() => initialActivePackages ?? []);
-  const [hasMemberPricing, setHasMemberPricing] = useState(
-    () => (prefillBooking?.isMember ?? false) || (initialActivePackages?.length ?? 0) > 0,
-  );
+  const [hasMemberPricing, setHasMemberPricing] = useState<MemberPricing>(() => prefillBooking?.isMember ?? false);
   const [cart,           setCart]           = useState<CartItem[]>(() => {
     if (!prefillBooking) return [];
 
@@ -184,7 +183,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
         id:                pkg ? `${bs.id}__pkg-${pkg.id}-0` : bs.id,
         name:              bs.service.nameTh,
         basePrice:         bs.price,
-        price:             pkg ? 0 : ((prefillBooking.isMember || initPkgs.length > 0) ? mPrice : bs.price),
+        price:             pkg ? 0 : (memberPriceApplies(prefillBooking.isMember, bs.serviceId) ? mPrice : bs.price),
         qty:               1,
         memberPrice:       mPrice,
         redeemPackageId:   pkg?.id,
@@ -239,7 +238,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
     const initPkgs = initialActivePackages ?? [];
     const hasPkg   = initPkgs.some(p => p.coversServiceIds.includes(prefillBooking.serviceId) && (p.usageLimit === 0 || (p.usagesLeft ?? 0) > 0));
     const servicePrice = hasPkg ? 0 : bs
-      ? ((prefillBooking.isMember || initPkgs.length > 0) ? getServiceMemberPrice(bs) : bs.price)
+      ? (memberPriceApplies(prefillBooking.isMember, bs.serviceId) ? getServiceMemberPrice(bs) : bs.price)
       : prefillBooking.totalPrice;
     const addonsTotal = prefillBooking.addons.reduce((s, a) => s + a.price, 0);
     const implied = (servicePrice + addonsTotal) - prefillBooking.totalPrice;
@@ -265,7 +264,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
     fetch(`/api/membership?phone=${encodeURIComponent(customer.phone)}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => {
-        setHasMemberPricing(data?.hasMemberPricing === true);
+        setHasMemberPricing(readMemberPricing(data?.hasMemberPricing));
         if (data?.membership) {
           const m = data.membership;
           const today = new Date(); today.setUTCHours(0, 0, 0, 0);
@@ -346,7 +345,10 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
   // pending. While holding, the paying visit gets NO member pricing (the
   // membership isn't active yet), so it must not count toward memberActive.
   const [holdMembership, setHoldMembership] = useState(false);
-  const memberActive = hasMemberPricing || (cartHasMembership && !holdMembership);
+  const memberActive: MemberPricing = (cartHasMembership && !holdMembership) || hasMemberPricing;
+  /** Member price for this cart row? The except-wash package leaves สระไดร์ at list price. */
+  const rowIsMember = (item: { id: string }) =>
+    memberPriceApplies(memberActive, branchServices.find(b => b.id === item.id.split("__")[0])?.serviceId);
 
   // Re-price cart whenever member-active status changes — an existing member
   // selected/deselected, a membership added to the cart, or the "hold" toggle
@@ -355,8 +357,9 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
     setCart(prev => prev.map(item => {
       if (item.isCustom) return item;
       if (item.redeemPackageId) return item;
-      return { ...item, price: memberActive ? item.memberPrice : item.basePrice };
+      return { ...item, price: rowIsMember(item) ? item.memberPrice : item.basePrice };
     }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberActive]);
 
   // Pick the most-eligible package for a service
@@ -387,7 +390,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
         id:                rowId,
         name:              bs.service.nameTh,
         basePrice:         prices.basePrice,
-        price:             pkg ? 0 : (memberActive ? prices.memberPrice : prices.basePrice),
+        price:             pkg ? 0 : (memberPriceApplies(memberActive, bs.serviceId) ? prices.memberPrice : prices.basePrice),
         qty:               1,
         memberPrice:       prices.memberPrice,
         redeemPackageId:   pkg?.id,
@@ -530,7 +533,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
       const newId = v ? `${baseId}__prepaid` : baseId;
       const updated: CartItem = {
         ...row, id: newId, prepaid: v,
-        price: memberActive ? row.memberPrice : row.basePrice,
+        price: rowIsMember(row) ? row.memberPrice : row.basePrice,
         redeemPackageId: undefined, redeemPackageName: undefined,
       };
       const rest = prev.filter(i => i.id !== id);
@@ -552,7 +555,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
       : [...prev, {
           id, name: bs.service.nameTh, qty: 1, prepaid: { days: null },
           basePrice: prices.basePrice, memberPrice: prices.memberPrice,
-          price: memberActive ? prices.memberPrice : prices.basePrice,
+          price: memberPriceApplies(memberActive, bs.serviceId) ? prices.memberPrice : prices.basePrice,
         }]);
   };
 
@@ -758,7 +761,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
               <div key={p.id} className="rounded-xl px-3 py-2 flex items-center gap-2" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
                 <Sparkles size={14} style={{ color: "#1D4ED8" }} />
                 <p className="text-xs font-semibold flex-1" style={{ color: "#1D4ED8" }}>
-                  {p.nameTh}{p.usagesLeft != null && ` — ยังใช้ได้อีก ${p.usagesLeft} ครั้ง จากทั้งหมด ${p.usageLimit} ครั้ง`}{isVoucherSku(p.sku) ? " · ซื้อไว้แล้ว ใช้ฟรี" : " · ได้ราคาสมาชิก"}{p.sku === PREPAID_SKU ? ` · ${expiryLabelTh(p.expiresAt)}` : ""}
+                  {p.nameTh}{p.usagesLeft != null && ` — ยังใช้ได้อีก ${p.usagesLeft} ครั้ง จากทั้งหมด ${p.usageLimit} ครั้ง`}{isVoucherSku(p.sku) ? " · ซื้อไว้แล้ว ใช้ฟรี" : p.sku === MEMBER_EXCEPT_WASH_SKU ? "" : " · ได้ราคาสมาชิก"}{p.sku === PREPAID_SKU ? ` · ${expiryLabelTh(p.expiresAt)}` : ""}
                 </p>
               </div>
             ))}
@@ -837,7 +840,7 @@ export default function MobilePos({ branches, activeBranchId, branchServices, ad
             <div className="grid grid-cols-2 gap-2">
               {services.map(bs => {
                 const mPrice = getServiceMemberPrice(bs);
-                const showMember = memberActive && mPrice < bs.price;
+                const showMember = memberPriceApplies(memberActive, bs.serviceId) && mPrice < bs.price;
                 return (
                   <button
                     key={bs.id}

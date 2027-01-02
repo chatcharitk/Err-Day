@@ -1,5 +1,6 @@
 "use client";
 
+import { MEMBER_EXCEPT_WASH_SKU, memberPriceApplies, readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import { usePathname } from "next/navigation";
 import { bookingChanged } from "@/components/admin/RefreshAfterChange";
 import { HeldMembershipCheck } from "@/components/admin/HeldMembershipBanner";
@@ -105,7 +106,7 @@ function getServiceMemberPrice(bs: BS): number {
   return applyDiscount(bs.price, pct);
 }
 
-function getServicePrices(bs: BS, isMember: boolean) {
+function getServicePrices(bs: BS, isMember: MemberPricing) {
   const promo = getPromotionServicePrice(bs.serviceId, new Date(), isMember);
   const basePromo = getPromotionServicePrice(bs.serviceId, new Date(), false);
   return {
@@ -165,7 +166,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
   const [memberInfo, setMemberInfo] = useState<MemberInfo | null>(null);
   const [memberRefresh, setMemberRefresh] = useState(0);
   const [activePackages, setActivePackages] = useState<ActivePackage[]>([]);
-  const [hasMemberPricing, setHasMemberPricing] = useState(false);
+  const [hasMemberPricing, setHasMemberPricing] = useState<MemberPricing>(false);
 
   const [customName, setCustomName] = useState("");
   const [customPrice, setCustomPrice] = useState("");
@@ -225,7 +226,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
     fetch(`/api/membership?phone=${encodeURIComponent(customer.phone)}`)
       .then(r => r.ok ? r.json() : null)
       .then(data => {
-        setHasMemberPricing(data?.hasMemberPricing === true);
+        setHasMemberPricing(readMemberPricing(data?.hasMemberPricing));
         // Membership block
         if (data?.membership) {
           const m = data.membership;
@@ -287,14 +288,19 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
     });
   }, [addSku, autoAdded, branchServices, prefillBooking]);
 
+  const memberActive = hasMemberPricing;
+  /** Member price for this cart row? The except-wash package leaves สระไดร์ at list price. */
+  const rowIsMember = (item: { id: string }) =>
+    memberPriceApplies(memberActive, branchServices.find(b => b.id === item.id.split("__")[0])?.serviceId);
+
   // ── Re-price cart items when member status changes ──
   useEffect(() => {
-    const active = hasMemberPricing;
     setCart(prev => prev.map(item => {
       if (item.isCustom) return item;
       if (item.redeemPackageId) return item; // redemption stays at ฿0
-      return { ...item, price: active ? item.memberPrice : item.basePrice };
+      return { ...item, price: rowIsMember(item) ? item.memberPrice : item.basePrice };
     }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMemberPricing]);
 
   // ── Category helpers ──
@@ -324,8 +330,6 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
   });
   const couponSatang = Math.min(couponDiscount(coupon, couponLines)?.discountSatang ?? 0, Math.max(0, subtotal - discountSatang));
   const total = Math.max(0, subtotal - discountSatang - couponSatang);
-  const memberActive = hasMemberPricing;
-
   /**
    * Pick the active package most-eligible to redeem against this service.
    * Already-claimed packages in the current cart are NOT picked again unless
@@ -360,7 +364,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
         id: rowId,
         name: bs.service.nameTh,
         basePrice: prices.basePrice,
-        price: pkg ? 0 : (memberActive ? prices.memberPrice : prices.basePrice),
+        price: pkg ? 0 : (memberPriceApplies(memberActive, bs.serviceId) ? prices.memberPrice : prices.basePrice),
         qty: 1,
         memberPrice: prices.memberPrice,
         redeemPackageId:   pkg?.id,
@@ -412,7 +416,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
       if (i.id !== id) return i;
       return {
         ...i,
-        price: memberActive ? i.memberPrice : i.basePrice,
+        price: rowIsMember(i) ? i.memberPrice : i.basePrice,
         redeemPackageId:   undefined,
         redeemPackageName: undefined,
       };
@@ -429,7 +433,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
       const newId = v ? `${baseId}__prepaid` : baseId;
       const updated: CartItem = {
         ...row, id: newId, prepaid: v,
-        price: memberActive ? row.memberPrice : row.basePrice,
+        price: rowIsMember(row) ? row.memberPrice : row.basePrice,
         redeemPackageId: undefined, redeemPackageName: undefined,
       };
       const rest = prev.filter(i => i.id !== id);
@@ -451,7 +455,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
       : [...prev, {
           id, name: bs.service.nameTh, qty: 1, prepaid: { days: null },
           basePrice: prices.basePrice, memberPrice: prices.memberPrice,
-          price: memberActive ? prices.memberPrice : prices.basePrice,
+          price: memberPriceApplies(memberActive, bs.serviceId) ? prices.memberPrice : prices.basePrice,
         }]);
   };
 
@@ -541,8 +545,9 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
           {items.map(bs => {
             const inCart = cart.some(i => i.id === bs.id || i.id.startsWith(`${bs.id}__`));
             const memberPriceNet = getServiceMemberPrice(bs);
-            const discPrice = memberActive ? memberPriceNet : bs.price;
-            const hasDiscount = memberActive && memberPriceNet < bs.price;
+            const forMember = memberPriceApplies(memberActive, bs.serviceId);
+            const discPrice = forMember ? memberPriceNet : bs.price;
+            const hasDiscount = forMember && memberPriceNet < bs.price;
             return (
               <button
                 key={bs.id}
@@ -745,7 +750,7 @@ export default function PosTerminal({ branches, activeBranchId, branchServices, 
                 style={{ background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
                 <PackageIcon className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "#2563EB" }} />
                 <p className="text-xs font-semibold flex-1" style={{ color: "#1E40AF" }}>
-                  {p.nameTh} {p.usagesLeft !== null ? `· ยังใช้ได้อีก ${p.usagesLeft} ครั้ง จากทั้งหมด ${p.usageLimit} ครั้ง` : "· ไม่จำกัด"}{isVoucherSku(p.sku) ? " · ซื้อไว้แล้ว ใช้ฟรี" : " · ได้ราคาสมาชิก"}{p.sku === PREPAID_SKU ? ` · ${expiryLabelTh(p.expiresAt)}` : ""}
+                  {p.nameTh} {p.usagesLeft !== null ? `· ยังใช้ได้อีก ${p.usagesLeft} ครั้ง จากทั้งหมด ${p.usageLimit} ครั้ง` : p.sku === MEMBER_EXCEPT_WASH_SKU ? "" : "· ไม่จำกัด"}{isVoucherSku(p.sku) ? " · ซื้อไว้แล้ว ใช้ฟรี" : p.sku === MEMBER_EXCEPT_WASH_SKU ? "" : " · ได้ราคาสมาชิก"}{p.sku === PREPAID_SKU ? ` · ${expiryLabelTh(p.expiresAt)}` : ""}
                 </p>
               </div>
             ))}

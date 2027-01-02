@@ -1,5 +1,6 @@
 "use client";
 
+import { memberPriceApplies, readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Ticket, X } from "lucide-react";
@@ -46,10 +47,10 @@ function addMinutes(time: string, minutes: number): string {
 
 /** Whether a phone has member pricing (active membership or package) ON the
  *  appointment day — not merely today. */
-async function fetchIsMember(phone: string, ymd: string): Promise<boolean> {
+async function fetchIsMember(phone: string, ymd: string): Promise<MemberPricing> {
   try {
     const r = await fetch(`/api/membership?phone=${encodeURIComponent(phone)}&date=${ymd}`);
-    return r.ok && (await r.json())?.hasMemberPricing === true;
+    return r.ok && readMemberPricing((await r.json())?.hasMemberPricing);
   } catch {
     return false;
   }
@@ -57,7 +58,7 @@ async function fetchIsMember(phone: string, ymd: string): Promise<boolean> {
 
 const T = {
   th: {
-    me: "ฉัน", meMember: "คุณเป็นสมาชิก ใช้ราคาสมาชิกให้แล้ว", notSigned: "เข้าสู่ระบบ LINE เพื่อใช้ราคาสมาชิกและรับแจ้งเตือน", login: "เข้าสู่ระบบ",
+    me: "ฉัน", meMember: "คุณเป็นสมาชิก ใช้ราคาสมาชิกให้แล้ว", meExceptWash: "คุณมีสิทธิ์ราคาสมาชิก ทำสีและทรีตเมนต์ (ยกเว้นสระไดร์)", notSigned: "เข้าสู่ระบบ LINE เพื่อใช้ราคาสมาชิกและรับแจ้งเตือน", login: "เข้าสู่ระบบ",
     when: "เลือกวันและเวลา", whenSub: "เลือกเวลาที่สะดวก", loading: "กำลังโหลด...", min: "นาที",
     none: "วันนี้ไม่มีเวลาว่าง กรุณาเลือกวันอื่น", notThatDay: "บริการหรือบริการเสริมที่เลือกไม่เปิดให้นัดหมายในวันนี้ กรุณาเลือกวันอื่น",
     who: "ข้อมูลผู้จอง", whoSub: "ร้านจะแจ้งทุกอย่างทาง LINE ของคุณ", edit: "แก้ไข", name: "ชื่อ-นามสกุล", nick: "ชื่อเล่น", tel: "เบอร์โทร", notes: "หมายเหตุถึงร้าน", notesPh: "แจ้งความต้องการเพิ่มเติม",
@@ -66,7 +67,7 @@ const T = {
     conflict: "เวลาที่เลือกถูกจองแล้ว กรุณาเลือกเวลาอื่น", fail: "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง",
   },
   en: {
-    me: "Me", meMember: "You're a member. Member price applied.", notSigned: "Sign in with LINE for member prices and updates", login: "Sign in",
+    me: "Me", meMember: "You're a member. Member price applied.", meExceptWash: "You have member prices on colour and treatments (not wash & blow-dry).", notSigned: "Sign in with LINE for member prices and updates", login: "Sign in",
     when: "Date & time", whenSub: "Choose a time", loading: "Loading...", min: "min",
     none: "No free times on this day. Please try another day.", notThatDay: "The chosen service or add-on isn't offered on this day. Please try another day.",
     who: "Your details", whoSub: "We'll send everything to your LINE", edit: "Edit", name: "Full name", nick: "Nickname", tel: "Phone", notes: "Note to the salon", notesPh: "Any special requests",
@@ -101,7 +102,7 @@ export default function BookingFlow({ branch, branchServices, addons, modeSlot }
   const [free, setFree] = useState<{ key: string; taken: string[] } | null>(null);
   const [form, setForm] = useState({ name: "", nickname: "", phone: "", email: "", notes: "" });
   const [known, setKnown] = useState(false);
-  const [member, setMember] = useState<{ key: string; yes: boolean } | null>(null);
+  const [member, setMember] = useState<{ key: string; yes: MemberPricing } | null>(null);
   const [terms, setTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -341,8 +342,8 @@ export default function BookingFlow({ branch, branchServices, addons, modeSlot }
               );
             })}
             <div className={CARD} style={{ borderColor: C.line }}>
-              <PersonHead name={form.nickname || form.name} title={t.me} member={isMember} />
-              {isMember && <p className="text-sm rounded-xl px-3 py-2 mb-3" style={{ background: C.sand, color: C.good }}>{t.meMember}</p>}
+              <PersonHead name={form.nickname || form.name} title={t.me} member={!!isMember} />
+              {isMember && <p className="text-sm rounded-xl px-3 py-2 mb-3" style={{ background: C.sand, color: C.good }}>{isMember === true ? t.meMember : t.meExceptWash}</p>}
               <ServicePicker tiles={tiles} tile={tile} serviceId={serviceId} onPick={pickService} addons={addons} addonIds={addonIds} onAddons={setAddonIds} member={isMember} day={day} />
             </div>
           </>
@@ -489,7 +490,7 @@ export default function BookingFlow({ branch, branchServices, addons, modeSlot }
               <div className="flex gap-3 py-2 text-[15px]">
                 <b className="font-semibold w-12 flex-shrink-0">{time}</b>
                 <div className="flex-1 min-w-0">
-                  <p className="break-words"><b className="font-semibold mr-1.5">{form.nickname.trim() || form.name.trim()}</b>{isMember && <MemberBadge />}</p>
+                  <p className="break-words"><b className="font-semibold mr-1.5">{form.nickname.trim() || form.name.trim()}</b>{memberPriceApplies(isMember, serviceId) && <MemberBadge />}</p>
                   <p className="text-sm" style={{ color: C.muted }}>{nameOfService(selected, lang)}</p>
                   {chosenAddons.map((a) => <p key={a.id} className="text-sm" style={{ color: C.muted }}>+ {nameOfAddon(a, lang)}</p>)}
                 </div>

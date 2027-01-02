@@ -5,6 +5,7 @@ import { addMinutes, evaluateCapacity, loadDaySnapshot, SALE_ONLY_SKUS, timeToMi
 import { addonOfferedOn, serviceOfferedOn } from "@/lib/addon-availability";
 import { branchHoursOn } from "@/lib/branch-hours";
 import { onlineStartTimes } from "@/lib/slots";
+import { memberPriceApplies, type MemberPricing } from "@/lib/member-scope";
 import { bangkokTodayKey, bangkokYmdOf, hasMemberPricingOnDate, serviceMemberRate } from "@/lib/member-pricing";
 import { resolveServicePrice } from "@/lib/promotions";
 import { maxGroupSize, personEnd, planGroup } from "@/lib/group-plan";
@@ -186,7 +187,7 @@ async function prepare(line: VerifiedLineProfile, req: GroupRequest) {
   const lines = await Promise.all(people.map(async (p, i) => {
     const s = services.get(p.serviceId)!;
     const member = !!who[i] && await hasMemberPricingOnDate(prisma, who[i]!.id, ymd);
-    const priceAs = (isMember: boolean) => resolveServicePrice({
+    const priceAs = (isMember: MemberPricing) => resolveServicePrice({
       serviceId: p.serviceId, appointmentDate: ymd, listPrice: s.price,
       memberPrice: serviceMemberRate({ price: s.price, ...s.service }), isMember,
     });
@@ -210,7 +211,7 @@ export async function quoteGroup(line: VerifiedLineProfile, req: GroupRequest): 
   const starts = plan(await loadDaySnapshot(branch.id, ymd));
   if (!starts) throw taken();
   return {
-    people: lines.map((l, i) => ({ start: starts[i], end: endOf(i, starts[i]), price: l.price, saved: l.saved, member: l.member })),
+    people: lines.map((l, i) => ({ start: starts[i], end: endOf(i, starts[i]), price: l.price, saved: l.saved, member: memberPriceApplies(l.member, l.serviceId) })),
     total: lines.reduce((n, l) => n + l.price, 0), saved: lines.reduce((n, l) => n + l.saved, 0),
   };
 }

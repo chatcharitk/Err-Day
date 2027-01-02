@@ -6,6 +6,7 @@ import { customerSearchWhere, rankCustomers, searchWords } from "@/lib/customer-
 import { bangkokTodayYmd } from "@/lib/desk";
 import { SALE_ONLY_SKUS } from "@/lib/capacity";
 import { createWalkin, WalkinError } from "@/lib/walkin";
+import { MEMBER_EXCEPT_WASH_SKU } from "@/lib/member-scope";
 
 const isSynthetic = (phone: string) => /^(walkin-|pos-)/.test(phone);
 
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
       membership: { select: { expiresAt: true, pendingActivation: true, usagesUsed: true, usagesAllowed: true } },
       packages: {
         where:  { closedAt: null, pendingActivation: false, expiresAt: { gte: todayUTC } },
-        select: { usagesUsed: true, usageLimit: true },
+        select: { packageSku: true, usagesUsed: true, usageLimit: true },
       },
       bookings: {
         where: {
@@ -74,7 +75,7 @@ export async function GET(request: Request) {
     const memberActive = (!!m && !m.pendingActivation
       && !(m.expiresAt != null && m.expiresAt < todayUTC)
       && !(m.usagesAllowed > 0 && m.usagesUsed >= m.usagesAllowed))
-      || c.packages.some(p => p.usageLimit === 0 || p.usagesUsed < p.usageLimit);
+      || c.packages.some(p => p.packageSku !== MEMBER_EXCEPT_WASH_SKU && (p.usageLimit === 0 || p.usagesUsed < p.usageLimit));
     const b = c.bookings[0];
     return {
       id:       c.id,

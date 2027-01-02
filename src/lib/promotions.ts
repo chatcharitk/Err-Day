@@ -1,3 +1,5 @@
+import { memberPriceApplies, type MemberPricing } from "@/lib/member-scope";
+
 /**
  * Short-lived, date-bound salon promotions.
  *
@@ -151,11 +153,11 @@ export function getCurrentOrUpcomingPromotion(
 export function getPromotionServicePrice(
   serviceId: string,
   appointmentDate: Date | string,
-  isMember: boolean,
+  isMember: MemberPricing,
 ): number | null {
   const promo = getServicePromotion(serviceId, appointmentDate);
   if (!promo) return null;
-  return isMember ? promo.memberPrice : promo.regularPrice;
+  return memberPriceApplies(isMember, serviceId) ? promo.memberPrice : promo.regularPrice;
 }
 
 export function isDavinesSpaPromotionDay(appointmentDate: Date | string): boolean {
@@ -173,10 +175,10 @@ export function resolveServicePrice(opts: {
   appointmentDate: Date | string;
   listPrice: number;
   memberPrice: number | null;
-  isMember: boolean;
+  isMember: MemberPricing;
 }): number {
   const promo = getPromotionServicePrice(opts.serviceId, opts.appointmentDate, opts.isMember);
   if (promo != null) return promo;
-  if (opts.isMember && opts.memberPrice != null) return Math.min(opts.listPrice, opts.memberPrice);
+  if (memberPriceApplies(opts.isMember, opts.serviceId) && opts.memberPrice != null) return Math.min(opts.listPrice, opts.memberPrice);
   return opts.listPrice;
 }

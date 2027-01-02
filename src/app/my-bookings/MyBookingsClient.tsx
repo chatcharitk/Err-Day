@@ -1,5 +1,6 @@
 "use client";
 
+import { MEMBER_EXCEPT_WASH_SKU } from "@/lib/member-scope";
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -503,7 +504,9 @@ function PackageCard({ pkg }: { pkg: ActivePackage }) {
   const details = (
     <div className="flex items-center gap-3 mt-0.5 text-xs flex-wrap" style={{ color: "#2563EB" }}>
       <span>{isNoExpiryDate(pkg.expiresAt) ? "ไม่มีวันหมดอายุ" : `เหลือ ${daysLeft} วัน · หมดอายุ ${expiresDate}`}{pkg.sku === PREPAID_SKU && " · ใช้ได้ทุกสาขา"}</span>
-      {pkg.usagesLeft !== null ? (
+      {pkg.sku === MEMBER_EXCEPT_WASH_SKU ? (
+        <span>· ทำสีและทรีตเมนต์ ทุกสาขา</span>
+      ) : pkg.usagesLeft !== null ? (
         <span>· ยังใช้ได้อีก {pkg.usagesLeft} ครั้ง จากทั้งหมด {pkg.usageLimit} ครั้ง (ใช้ไปแล้ว {pkg.usagesUsed}){!isVoucherSku(pkg.sku) && " · ได้ราคาสมาชิก"}</span>
       ) : (
         <span>· ใช้แล้ว {pkg.usagesUsed} ครั้ง (ไม่จำกัด) · ได้ราคาสมาชิก</span>

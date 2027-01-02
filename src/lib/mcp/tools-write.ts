@@ -21,6 +21,7 @@ import { customerLabel, tidyCustomerName } from "@/lib/customer-name";
 import { findCustomerByPhone } from "@/lib/inbox-booking";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/expenses";
 import { hasMemberPricingOnDate, serviceMemberRate } from "@/lib/member-pricing";
+import { type MemberPricing } from "@/lib/member-scope";
 import { bangkokTodayStr } from "@/lib/payroll";
 import { resolveServicePrice } from "@/lib/promotions";
 import { HOME, stockLocations } from "@/lib/stock";
@@ -66,7 +67,7 @@ async function priceAfterMove(row: Awaited<ReturnType<typeof findBooking>>["row"
   ]);
   if (!bs) return null;
   const extras = row.addons.reduce((v, a) => v + a.price, 0);
-  const on = (appointmentDate: string, member: boolean) => extras + resolveServicePrice({
+  const on = (appointmentDate: string, member: MemberPricing) => extras + resolveServicePrice({
     serviceId: row.serviceId, appointmentDate, listPrice: bs.price, memberPrice: serviceMemberRate({ price: bs.price, ...bs.service }), isMember: member,
   });
   const next = on(day, isMember);

@@ -3,6 +3,8 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { tidyCustomerName } from "@/lib/customer-name";
 import { customerSearchWhere, rankCustomers } from "@/lib/customer-search";
+import { isVoucherSku } from "@/lib/voucher-skus";
+import { MEMBER_EXCEPT_WASH_SKU } from "@/lib/member-scope";
 
 // GET /api/admin/customers?q=search&limit=N — search customers by name, nickname, or phone
 export async function GET(request: Request) {
@@ -37,7 +39,7 @@ export async function GET(request: Request) {
       // not yet paid) — so we can drive both the "แพ็กเกจ" and "รอเปิดใช้" badges.
       packages: {
         where:  { closedAt: null, OR: [{ pendingActivation: true }, { expiresAt: { gte: now } }] },
-        select: { id: true, pendingActivation: true, usageLimit: true, usagesUsed: true },
+        select: { id: true, packageSku: true, pendingActivation: true, usageLimit: true, usagesUsed: true },
       },
     },
   });
@@ -46,6 +48,12 @@ export async function GET(request: Request) {
     const pendingPkg = c.packages.some(p => p.pendingActivation);
     const activePkg  = c.packages.some(p =>
       !p.pendingActivation && (p.usageLimit === 0 || p.usagesUsed < p.usageLimit)
+    );
+    // Tickets pay for one service, and the except-wash package is not full
+    // member pricing: neither makes this customer a plain "member".
+    const memberPkg  = c.packages.some(p =>
+      !p.pendingActivation && !isVoucherSku(p.packageSku) && p.packageSku !== MEMBER_EXCEPT_WASH_SKU
+      && (p.usageLimit === 0 || p.usagesUsed < p.usageLimit)
     );
     const activeMembership = !!c.membership
       && !c.membership.pendingActivation
@@ -57,7 +65,7 @@ export async function GET(request: Request) {
       phone:      c.phone,
       email:      c.email,
       // `isMember` is consumed as "eligible for member pricing" by booking/POS.
-      isMember:   activeMembership || activePkg,
+      isMember:   activeMembership || memberPkg,
       isPending:  !!c.membership?.pendingActivation || pendingPkg,
       hasPackage: activePkg,
     };

@@ -1,5 +1,6 @@
 "use client";
 
+import { memberPriceApplies, readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import HeldMembershipBanner from "@/components/admin/HeldMembershipBanner";
 import type { HeldMembership } from "@/lib/membership-held";
 import { useAdminHref } from "@/lib/use-admin-href";
@@ -57,7 +58,7 @@ interface Booking {
   paidAt:        string | null; // ISO — null = ยังไม่ชำระ
   createdAt:     string;
   completedAt:   string | null;
-  isMember:      boolean;
+  isMember:      MemberPricing;
   activatesMembership: boolean;
   /** Paid-in-advance membership waiting to be switched on (see lib/membership-held). */
   heldMembership: HeldMembership | null;
@@ -320,11 +321,11 @@ export default function BookingDetail({ booking: initial, branchServices, branch
     let member = b.isMember;
     try {
       const r = await fetch(`/api/membership?phone=${encodeURIComponent(b.customerPhone)}&date=${next}`);
-      if (r.ok) member = (await r.json())?.hasMemberPricing === true;
+      if (r.ok) member = readMemberPricing((await r.json())?.hasMemberPricing);
     } catch { /* keep the current member flag */ }
     const svc = branchServices.find((s) => s.id === b.serviceId);
     const addonsTotal = b.addons.reduce((s, a) => s + a.price, 0);
-    const priceOn = (day: string, isMember: boolean) => svc
+    const priceOn = (day: string, isMember: MemberPricing) => svc
       ? resolveServicePrice({
           serviceId: svc.id, appointmentDate: day,
           listPrice: svc.price, memberPrice: computeMemberPrice(svc), isMember,
@@ -715,7 +716,7 @@ export default function BookingDetail({ booking: initial, branchServices, branch
       <section className="px-4 mt-5 space-y-2">
         {/* Member-price hint — shown when customer is a member and stored price > member price */}
         {(() => {
-          if (!b.isMember || isClosed) return null;
+          if (!memberPriceApplies(b.isMember, b.serviceId) || isClosed) return null;
           const svc = branchServices.find(s => s.id === b.serviceId);
           if (!svc) return null;
           const mPrice = computeMemberPrice(svc);

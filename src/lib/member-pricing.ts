@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { VOUCHER_SKUS } from "@/lib/voucher-skus";
+import { MEMBER_EXCEPT_WASH_SKU, type MemberPricing } from "@/lib/member-scope";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -35,6 +36,7 @@ interface MembershipFacts {
 }
 
 interface PackageFacts {
+  packageSku?:       string;
   startedAt:         Date;
   expiresAt:         Date;
   closedAt:          Date | null;
@@ -54,7 +56,8 @@ export function memberPricingOnDate(
   packages: PackageFacts[],
   ymd: string,
   today: string = bangkokTodayKey(),
-): boolean {
+): MemberPricing {
+  let exceptWash = false;
   if (membership) {
     // Remaining-usage caps only matter for visits that haven't happened yet.
     const exhausted = membership.usagesAllowed > 0 && membership.usagesUsed >= membership.usagesAllowed;
@@ -79,17 +82,21 @@ export function memberPricingOnDate(
     // A package replaced by a renewal is closed at that instant — the
     // replacement covers the days after, so cap this one's window there.
     const endsAt = p.closedAt && p.closedAt < p.expiresAt ? p.closedAt : p.expiresAt;
-    if (bangkokYmdOf(p.startedAt) <= ymd && ymd <= bangkokYmdOf(endsAt)) return true;
+    if (bangkokYmdOf(p.startedAt) <= ymd && ymd <= bangkokYmdOf(endsAt)) {
+      if (p.packageSku !== MEMBER_EXCEPT_WASH_SKU) return true;
+      exceptWash = true; // keep looking: another package may cover everything
+    }
   }
-  return false;
+  return exceptWash ? "except-wash" : false;
 }
 
-/** Did this customer hold an active membership or package on `appointmentDate`? */
+/** Member pricing this customer gets on `appointmentDate`. May be "except-wash":
+ *  price with resolveServicePrice / memberPriceApplies, never with a plain `if`. */
 export async function hasMemberPricingOnDate(
   db: Db,
   customerId: string,
   appointmentDate: Date | string,
-): Promise<boolean> {
+): Promise<MemberPricing> {
   const [membership, packages] = await Promise.all([
     db.membership.findUnique({
       where: { customerId },
@@ -103,7 +110,7 @@ export async function hasMemberPricingOnDate(
       // Prepaid vouchers pay for one service only — no member pricing.
       where: { customerId, packageSku: { notIn: VOUCHER_SKUS } },
       select: {
-        startedAt: true, expiresAt: true, closedAt: true,
+        packageSku: true, startedAt: true, expiresAt: true, closedAt: true,
         pendingActivation: true, usageLimit: true, usagesUsed: true,
       },
     }),

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
 import { findActivePackages } from "@/lib/packages";
 import { hasMemberPricingOnDate } from "@/lib/member-pricing";
+import { MEMBER_EXCEPT_WASH_SKU } from "@/lib/member-scope";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -52,9 +53,11 @@ export async function GET(request: Request) {
     ...customer,
     // Active packages receive the same service pricing as the ฿990 membership,
     // even when the selected service is not redeemed from the package.
+    // true | false | "except-wash" (see member-scope.ts).
     hasMemberPricing: priceDate
       ? await hasMemberPricingOnDate(prisma, customer.id, priceDate)
-      : hasActiveMembership || activePackages.some(p => !p.spec.voucher),
+      : hasActiveMembership || activePackages.some(p => !p.spec.voucher && p.packageSku !== MEMBER_EXCEPT_WASH_SKU)
+        || (activePackages.some(p => p.packageSku === MEMBER_EXCEPT_WASH_SKU) && "except-wash"),
     packages: activePackages.map(p => ({
       id:               p.id,
       sku:              p.packageSku,

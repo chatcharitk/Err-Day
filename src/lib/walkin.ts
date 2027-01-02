@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { addMinutes, SALE_ONLY_SKUS } from "@/lib/capacity";
 import { bangkokNowHm, bangkokTodayYmd, bookingDateForYmd } from "@/lib/desk";
 import { findActivePackages } from "@/lib/packages";
+import { MEMBER_EXCEPT_WASH_SKU, type MemberPricing } from "@/lib/member-scope";
 import { hasActiveMembershipForBooking } from "@/lib/membership";
 import { resolveServicePrice } from "@/lib/promotions";
 
@@ -53,13 +54,14 @@ export async function createWalkin(opts: {
   // A booking is not payment evidence, so pending signups remain pending.
   return prisma.$transaction(async (tx) => {
     let bookingCustomerId: string;
-    let isMemberPricing = false;
+    let isMemberPricing: MemberPricing = false;
     if (customerId) {
       bookingCustomerId = customerId;
       const isActiveMember = await hasActiveMembershipForBooking(tx, customerId);
       // Vouchers / prepaid tickets pay for one service only — no member pricing.
-      const hasActivePackage = (await findActivePackages(customerId)).some(p => !p.spec.voucher);
-      isMemberPricing = isActiveMember || hasActivePackage;
+      const held = (await findActivePackages(customerId)).filter(p => !p.spec.voucher);
+      isMemberPricing = isActiveMember || held.some(p => p.packageSku !== MEMBER_EXCEPT_WASH_SKU)
+        || (held.length > 0 && "except-wash");
     } else {
       const customer = await tx.customer.create({
         data: { name: "Walk-in", phone: `walkin-${now.getTime()}` },

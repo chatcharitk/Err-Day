@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { startOfTodayUTC } from "@/lib/utils";
+import { MEMBER_EXCEPT_WASH_SKU } from "@/lib/member-scope";
 import { PREPAID_SKU, isNoExpiryDate, PREPAID_EXPIRY_OPTIONS } from "@/lib/voucher-skus";
 
 /**
@@ -98,6 +99,18 @@ export { isNoExpiryDate, PREPAID_EXPIRY_OPTIONS };
 
 /** Spec for any CustomerPackage row — fixed PACKAGE_SPECS or a prepaid ticket. */
 export function specOf(row: { packageSku: string; serviceId?: string | null; label?: string | null; usageLimit?: number }): PackageSpec | null {
+  // Member prices only: redeems nothing by itself. Kept out of PACKAGE_SPECS so
+  // it is never offered for sale.
+  if (row.packageSku === MEMBER_EXCEPT_WASH_SKU) return {
+    sku:              MEMBER_EXCEPT_WASH_SKU,
+    nameTh:           "ราคาสมาชิก (ยกเว้นสระไดร์)",
+    nameEn:           "Member prices (except wash & blow-dry)",
+    priceSatang:      0,
+    validityDays:     90,
+    usageLimit:       0,
+    coversServiceIds: [],
+    shortDescTh:      "ทำสีและทรีตเมนต์ในราคาสมาชิก ยกเว้นสระไดร์",
+  };
   if (row.packageSku !== PREPAID_SKU) return PACKAGE_SPECS[row.packageSku] ?? null;
   if (!row.serviceId) return null;
   const label = row.label || row.serviceId;

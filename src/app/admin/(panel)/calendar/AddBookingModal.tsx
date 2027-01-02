@@ -1,5 +1,6 @@
 "use client";
 
+import { readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import DiscountAmountInput from "@/components/DiscountAmountInput";
 import CouponCodeField from "@/components/admin/CouponCodeField";
 import { branchHoursOn } from "@/lib/branch-hours";
@@ -36,7 +37,7 @@ export default function AddBookingModal({
   const [notesVal,         setNotesVal]         = useState("");
   const [saving,           setSaving]           = useState(false);
   const [error,            setError]            = useState("");
-  const [isMember,         setIsMember]         = useState(false);
+  const [isMember,         setIsMember]         = useState<MemberPricing>(false);
   const [memberLoading,    setMemberLoading]    = useState(false);
   const [checkoutNow,      setCheckoutNow]      = useState(false); // create already-completed
   const [couponCode,       setCouponCode]       = useState("");    // special code the customer has
@@ -53,7 +54,7 @@ export default function AddBookingModal({
       .then(r => r.ok ? r.json() : null)
       .then(data => {
         if (cancelled) return;
-        setIsMember(data?.hasMemberPricing === true);
+        setIsMember(readMemberPricing(data?.hasMemberPricing));
       })
       .catch(() => { if (!cancelled) setIsMember(false); })
       .finally(() => { if (!cancelled) setMemberLoading(false); });

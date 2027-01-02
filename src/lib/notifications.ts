@@ -13,6 +13,7 @@
  * sender after success is a no-op — DB throws P2002 and we swallow it.
  */
 
+import { MEMBER_EXCEPT_WASH_SKU } from "@/lib/member-scope";
 import { prisma } from "@/lib/prisma";
 import { BRANCH_ORDER } from "@/lib/branch-order";
 import { pushText, pushLine, multicastText } from "@/lib/line-messaging";
@@ -1263,7 +1264,7 @@ export async function sendPackageExpiryWarning1d(packageId: string): Promise<Sen
 คุณ${p.customer.nickname || p.customer.name} ${productName} ของคุณจะหมดอายุในอีก 1 วันนะคะ
 
 📅 หมดอายุ: ${formatDateTh(p.expiresAt)}
-${usagesNote}${isPrepaid ? "📅 จองคิวมาใช้สิทธิ์ได้ทุกสาขาค่ะ" : "🔄 ต่ออายุได้ที่หน้าร้านทุกสาขา"}
+${usagesNote}${isPrepaid || p.packageSku === MEMBER_EXCEPT_WASH_SKU ? "📅 จองคิวมาใช้สิทธิ์ได้ทุกสาขาค่ะ" : "🔄 ต่ออายุได้ที่หน้าร้านทุกสาขา"}
 
 ขอบคุณที่ใช้บริการกับเรานะคะ 🌸`;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import DiscountAmountInput from "@/components/DiscountAmountInput";
 import CouponCodeField from "@/components/admin/CouponCodeField";
 import { useState, useEffect, useMemo } from "react";
@@ -228,20 +229,20 @@ export default function NewBookingForm({ branches, activeBranchId, defaultDate, 
   // whenever the customer or the date changes. Until it answers, fall back to
   // the "member today" flag from the search hit.
   const memberKey = matched?.phone ? `${matched.phone}|${date}` : null;
-  const [memberResult, setMemberResult] = useState<{ key: string; value: boolean } | null>(null);
+  const [memberResult, setMemberResult] = useState<{ key: string; value: MemberPricing } | null>(null);
   useEffect(() => {
     if (!memberKey || !matched?.phone) return;
     let cancelled = false;
     fetch(`/api/membership?phone=${encodeURIComponent(matched.phone)}&date=${date}`)
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (!cancelled) setMemberResult({ key: memberKey, value: d?.hasMemberPricing === true }); })
+      .then(d => { if (!cancelled) setMemberResult({ key: memberKey, value: readMemberPricing(d?.hasMemberPricing) }); })
       .catch(() => { if (!cancelled) setMemberResult({ key: memberKey, value: matched.isMember ?? false }); });
     return () => { cancelled = true; };
   }, [memberKey, matched, date]);
   const memberOnDate = memberResult && memberResult.key === memberKey ? memberResult.value : null;
   const isMember = memberOnDate ?? matched?.isMember ?? false;
   // Promotion, then member price, then list — resolved for the appointment date.
-  const priceFor = (svc: Service, member: boolean) => resolveServicePrice({
+  const priceFor = (svc: Service, member: MemberPricing) => resolveServicePrice({
     serviceId: svc.id, appointmentDate: date,
     listPrice: svc.price, memberPrice: computeMemberPrice(svc), isMember: member,
   });

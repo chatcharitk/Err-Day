@@ -1,5 +1,6 @@
 "use client";
 
+import { readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Branch, ServiceAddon } from "@/generated/prisma/client";
@@ -25,7 +26,7 @@ interface Props {
   attending: boolean;
   modeSlot: ReactNode;
 }
-type Found = { found: boolean; nickname: string | null; member: boolean } | "busy" | { error: string };
+type Found = { found: boolean; nickname: string | null; member: MemberPricing } | "busy" | { error: string };
 interface Person { key: number; phone: string; name: string; autoName: string; tile: string; serviceId: string | null; addonIds: string[] }
 interface Quote { people: { start: string; end: string; price: number; saved: number; member: boolean }[]; total: number; saved: number }
 interface Me { name: string; nickname: string | null; phone: string }
@@ -35,7 +36,7 @@ const digits = (v: string) => v.replace(/\D/g, "").replace(/^66(?=\d{9}$)/, "0")
 const T = {
   th: {
     friendHint: "คุณเป็นคนจอง แต่ไม่ได้มาใช้บริการเอง", me: "ฉัน", friend: "เพื่อน", nth: (n: number) => `เพื่อนคนที่ ${n}`,
-    remove: "ลบ", meMember: "คุณเป็นสมาชิก ใช้ราคาสมาชิกให้แล้ว", phone: "เบอร์โทรเพื่อน", nick: "ชื่อเล่น", nickPh: "ชื่อเล่นเพื่อน",
+    remove: "ลบ", meMember: "คุณเป็นสมาชิก ใช้ราคาสมาชิกให้แล้ว", meExceptWash: "คุณมีสิทธิ์ราคาสมาชิก ทำสีและทรีตเมนต์ (ยกเว้นสระไดร์)", phone: "เบอร์โทรเพื่อน", nick: "ชื่อเล่น", nickPh: "ชื่อเล่นเพื่อน",
     lookHint: "ใส่เบอร์แล้วชื่อและราคาสมาชิกจะขึ้นให้เอง", busy: "กำลังค้นหา...", isMember: "พบสมาชิก ใช้ราคาสมาชิกให้แล้ว", isKnown: "พบข้อมูลลูกค้า ใช้ราคาปกติ",
     isNew: "ยังไม่เคยมาที่ร้าน พิมพ์ชื่อเล่นได้เลย", samePhone: "เบอร์นี้ซ้ำกับอีกคน ใช้เบอร์ของแต่ละคน หรือเว้นว่างไว้", shortPhone: "เบอร์ยังไม่ครบ 10 หลัก",
     add: "+ เพิ่มเพื่อนอีกคน", full: (n: number) => `สาขานี้จองพร้อมกันได้ไม่เกิน ${n} คน`,
@@ -51,7 +52,7 @@ const T = {
   },
   en: {
     friendHint: "You're booking, but not coming yourself", me: "Me", friend: "Friend", nth: (n: number) => `Friend ${n}`,
-    remove: "Remove", meMember: "You're a member. Member price applied.", phone: "Friend's phone", nick: "Nickname", nickPh: "Friend's nickname",
+    remove: "Remove", meMember: "You're a member. Member price applied.", meExceptWash: "You have member prices on colour and treatments (not wash & blow-dry).", phone: "Friend's phone", nick: "Nickname", nickPh: "Friend's nickname",
     lookHint: "Enter a number to fill in the name and member price", busy: "Looking up...", isMember: "Member found. Member price applied.", isKnown: "Customer found. Regular price.",
     isNew: "New to the salon. Just type a nickname.", samePhone: "This number is used for someone else here. Use each person's own, or leave it blank.", shortPhone: "The number needs 10 digits",
     add: "+ Add another friend", full: (n: number) => `This branch takes up to ${n} people at once`,
@@ -86,7 +87,7 @@ export default function GroupFlow({ branch, branchServices, addons, attending, m
   const [found, setFound] = useState<Record<string, Found>>({});
   const [me, setMe] = useState<Me | null>(null);
   const [form, setForm] = useState({ name: "", phone: "" });
-  const [meMember, setMeMember] = useState(false);
+  const [meMember, setMeMember] = useState<MemberPricing>(false);
   const [day, setDay] = useState(() => ymdOf(new Date()));
   const [time, setTime] = useState("");
   const [free, setFree] = useState<{ key: string; slots: string[]; plans: Record<string, string[]> } | null>(null);
@@ -115,7 +116,7 @@ export default function GroupFlow({ branch, branchServices, addons, attending, m
       if (!c) { setForm((f) => ({ ...f, name: f.name || lineName })); return; }
       setMe(c);
       const m = await fetch(`/api/membership?phone=${encodeURIComponent(c.phone)}`).then((r) => r.ok ? r.json() : null).catch(() => null);
-      if (on) setMeMember(m?.hasMemberPricing === true);
+      if (on) setMeMember(readMemberPricing(m?.hasMemberPricing));
     })();
     return () => { on = false; };
   }, [uid, lineName]);
@@ -124,7 +125,7 @@ export default function GroupFlow({ branch, branchServices, addons, attending, m
   const myName = me ? (me.nickname || me.name) : form.name.trim();
   const nameOf = (p: Person, i: number) => isMe(i) ? (myName || t.me) : p.name.trim();
   const hit = (p: Person) => { const f = found[digits(p.phone)]; return f && f !== "busy" && "found" in f ? f : null; };
-  const isMember = (p: Person, i: number) => isMe(i) ? meMember : !!hit(p)?.member;
+  const isMember = (p: Person, i: number): MemberPricing => isMe(i) ? meMember : hit(p)?.member ?? false;
   const service = (p: Person) => branchServices.find((bs) => bs.serviceId === p.serviceId);
   const cost = (p: Person, i: number) => {
     const bs = service(p);
@@ -165,7 +166,7 @@ export default function GroupFlow({ branch, branchServices, addons, attending, m
     if (!/^0\d{9}$/.test(num) || !f) return { text: t.lookHint, tone: "muted" };
     if (f === "busy") return { text: t.busy, tone: "muted" };
     if ("error" in f) return { text: f.error, tone: "bad" };
-    return f.member ? { text: t.isMember, tone: "good" } : { text: f.found ? t.isKnown : t.isNew, tone: f.found ? "good" : "muted" };
+    return f.member ? { text: f.member === true ? t.isMember : t.meExceptWash.replace("คุณ", "เพื่อน").replace("You have", "Your friend has"), tone: "good" } : { text: f.found ? t.isKnown : t.isNew, tone: f.found ? "good" : "muted" };
   };
 
   // Times that fit everyone, for the chosen day and services.
@@ -241,13 +242,13 @@ export default function GroupFlow({ branch, branchServices, addons, attending, m
             const title = mine ? t.me : people.length - (attending ? 1 : 0) > 1 ? t.nth(attending ? i : i + 1) : t.friend;
             return (
               <div key={p.key} className={CARD} style={{ borderColor: C.line }}>
-                <PersonHead name={mine ? myName : p.name} title={title} index={i} member={member}>
+                <PersonHead name={mine ? myName : p.name} title={title} index={i} member={!!member}>
                   {people.length > (attending ? 2 : 1) && !mine && (
                     <button onClick={() => { setPeople((ps) => ps.filter((_, k) => k !== i)); setTime(""); }} className="text-sm min-h-11 px-2" style={{ color: C.muted }}>{t.remove}</button>
                   )}
                 </PersonHead>
 
-                {mine ? member && <p className="text-sm rounded-xl px-3 py-2 mb-3" style={{ background: C.sand, color: C.good }}>{t.meMember}</p> : (
+                {mine ? member && <p className="text-sm rounded-xl px-3 py-2 mb-3" style={{ background: C.sand, color: C.good }}>{member === true ? t.meMember : t.meExceptWash}</p> : (
                   <div className="mb-3">
                     <label className="block text-sm" style={{ color: "#6F574D" }}>{t.phone}
                       <input type="tel" inputMode="tel" autoComplete="off" value={p.phone} placeholder="08x-xxx-xxxx" className={INPUT} style={INPUT_STYLE}

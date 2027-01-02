@@ -5,6 +5,7 @@
  * several), so that both look and read the same. Change the look here, once.
  */
 
+import { type MemberPricing } from "@/lib/member-scope";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, ChevronDown, Plus } from "lucide-react";
@@ -33,7 +34,7 @@ export const nameOfAddon = (a: ServiceAddon, lang: Lang) => lang === "th" ? a.na
 export const memberRate = (bs: BS) => bs.service.memberPrice && bs.service.memberPrice > 0 ? bs.service.memberPrice
   : bs.service.memberDiscountPercent > 0 ? Math.round(bs.price * (1 - bs.service.memberDiscountPercent / 100)) : null;
 /** What the service costs on that day: promotion, then member price, then list price. */
-export const priceOn = (bs: BS, ymd: string, isMember: boolean) =>
+export const priceOn = (bs: BS, ymd: string, isMember: MemberPricing) =>
   resolveServicePrice({ serviceId: bs.serviceId, appointmentDate: ymd, listPrice: bs.price, memberPrice: memberRate(bs), isMember });
 
 /**
@@ -142,7 +143,7 @@ export function ServicePicker({ tiles, tile, serviceId, onPick, addons, addonIds
   /** serviceId is null until a length is chosen. */
   onPick: (tile: string, serviceId: string | null) => void;
   addons: ServiceAddon[]; addonIds: string[]; onAddons: (ids: string[]) => void;
-  member: boolean; day: string;
+  member: MemberPricing; day: string;
 }) {
   const { lang } = useLang();
   const t = T[lang];
@@ -170,7 +171,7 @@ export function ServicePicker({ tiles, tile, serviceId, onPick, addons, addonIds
               {!x.sized && (
                 <span className="mt-auto">
                   <span className="text-[15px] font-semibold">{baht(price)}{price < bs.price && <s className="ml-1 text-xs font-normal" style={{ color: C.muted }}>{baht(bs.price)}</s>}</span>
-                  {!member && forMembers < price && <span className="block text-xs" style={{ color: C.red }}>{t.member} {baht(forMembers)}</span>}
+                  {member !== true && forMembers < price && <span className="block text-xs" style={{ color: C.red }}>{t.member} {baht(forMembers)}</span>}
                 </span>
               )}
             </button>

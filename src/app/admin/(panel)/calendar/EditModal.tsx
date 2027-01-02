@@ -1,5 +1,6 @@
 "use client";
 
+import { readMemberPricing, type MemberPricing } from "@/lib/member-scope";
 import HeldMembershipBanner from "@/components/admin/HeldMembershipBanner";
 import BookingCouponControl from "@/components/admin/BookingCouponControl";
 import { useRouter } from "next/navigation";
@@ -18,7 +19,7 @@ import { resolveServicePrice } from "@/lib/promotions";
 
 /** List price, or the member price when isMember — mirrors the same formula
  * used by the kiosk walk-in routes and the mobile booking-detail page. */
-function priceForService(svc: ServiceOption, isMember: boolean, appointmentDate: string): number {
+function priceForService(svc: ServiceOption, isMember: MemberPricing, appointmentDate: string): number {
   const memberPrice = svc.service.memberPrice != null
     ? svc.service.memberPrice
     : svc.service.memberDiscountPercent > 0
@@ -75,13 +76,13 @@ export default function EditModal({
   // hit's isMember only says "member today", and is absent for the booking's
   // existing customer — which used to price a member's service change at the
   // non-member rate.
-  const [memberOnDate, setMemberOnDate] = useState(false);
-  async function fetchMemberOnDate(phone: string, day: string = date): Promise<boolean> {
+  const [memberOnDate, setMemberOnDate] = useState<MemberPricing>(false);
+  async function fetchMemberOnDate(phone: string, day: string = date): Promise<MemberPricing> {
     if (!phone) return false;
     try {
       const r = await fetch(`/api/membership?phone=${encodeURIComponent(phone)}&date=${day}`);
       if (!r.ok) return false;
-      return (await r.json())?.hasMemberPricing === true;
+      return readMemberPricing((await r.json())?.hasMemberPricing);
     } catch { return false; }
   }
   useEffect(() => {

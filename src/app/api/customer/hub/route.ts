@@ -1,3 +1,4 @@
+import { MEMBER_EXCEPT_WASH_SKU } from "@/lib/member-scope";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyLineAccessToken } from "@/lib/line-auth";
@@ -62,6 +63,7 @@ export async function POST(request: Request) {
       id: item.id,
       nameTh: item.spec.nameTh,
       memberPricing: !item.spec.voucher,
+      exceptWash: item.packageSku === MEMBER_EXCEPT_WASH_SKU,
       expiresAt: item.expiresAt.toISOString(),
       usagesUsed: item.usagesUsed,
       usagesLeft: item.usagesLeft,

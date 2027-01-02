@@ -1,3 +1,4 @@
+import { type MemberPricing } from "@/lib/member-scope";
 import { servicesOfferedWhere, serviceOfferedOn } from "@/lib/addon-availability";
 import { addonsOfferedWhere } from "@/lib/addon-availability";
 import { prisma } from "@/lib/prisma";
@@ -28,7 +29,7 @@ export default async function MobilePosPage({
     serviceName: string;
     totalPrice:  number;
     /** True if the customer has a currently valid membership — used to apply member pricing immediately. */
-    isMember:    boolean;
+    isMember:    MemberPricing;
     /** Add-ons attached to the booking (snapshot prices at booking time). */
     addons:      { addonId: string; name: string; price: number }[];
     /** Booked with this coupon code — POS applies the coupon at checkout. */
@@ -90,7 +91,6 @@ export default async function MobilePosPage({
   let initialActivePackages: InitialPackage[] = [];
   if (prefillBooking) {
     const pkgs = await findActivePackages(prefillBooking.customer.id);
-    if (pkgs.length > 0) prefillBooking.isMember = true;
     initialActivePackages = pkgs.map(p => ({
       id:               p.id,
       sku:              p.packageSku,

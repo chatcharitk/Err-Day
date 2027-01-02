@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { addMinutes, checkCapacity, SALE_ONLY_SKUS } from "@/lib/capacity";
 import { sendBookingCancelled, sendGroupBookingNotice } from "@/lib/notifications";
 import { hasMemberPricingOnDate } from "@/lib/member-pricing";
+import { memberPriceApplies } from "@/lib/member-scope";
 import { getPromotionServicePrice } from "@/lib/promotions";
 import { bookingRuleProblem, lockCampaignSlot } from "@/lib/coupon-booking";
 import { quoteCoupon } from "@/lib/coupon-rules";
@@ -159,7 +160,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         ? Math.round(bs.price * (1 - bs.service.memberDiscountPercent / 100))
         : bs.price;
     const promotionalPrice = getPromotionServicePrice(newServiceId, newDate, hasMemberPricing);
-    const servicePrice = promotionalPrice ?? (hasMemberPricing ? Math.min(bs.price, configuredMemberPrice) : bs.price);
+    const servicePrice = promotionalPrice ?? (memberPriceApplies(hasMemberPricing, newServiceId) ? Math.min(bs.price, configuredMemberPrice) : bs.price);
     const couponOff = campaign
       ? quoteCoupon(campaign, [
           { serviceId: newServiceId, category: bs.service.category, amountSatang: servicePrice },
